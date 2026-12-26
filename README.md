@@ -1,6 +1,8 @@
-# Flow DJ Pro 5.6.0
+# Flow DJ Pro 5.6.1
 
 [Ouvrir les platines](https://kordjeedhoirif-ship-it.github.io/Flow-dj-pro/)
+ 
+FX 1 donne accès à Reverb, Roll ¼, ½ et 1 temps, Echo Out, Backspin, Vinyl Stop et Tout OFF. Maintiens un Roll puis relâche. Touche de nouveau l’onglet FX des pads pour retrouver les effets classiques sur FX 2. Sur mobile, une deuxième pression sur FX dans la barre du bas ouvre les réglages.
  
 **Plan** affiche les estimations de structure par platine. Intro correspond au premier signal, Break et Drop aux variations d’énergie et Refrain à une paire de passages similaires. Les marqueurs peuvent manquer ou être décalés. Corrige-les au curseur sans modifier les Hot Cues. La restauration automatique efface les corrections de structure.
 

@@ -108,6 +108,10 @@ function refresh(d){
   for(const el of $$('.modes button',root))el.classList.toggle('selected',el.dataset.action===d.mode);
   $('.modes select',root).value=d.mode;
   $('.bank',root).textContent=d.bank?'5–8':'1–4';
+  const direct=d.mode==='fxpads'&&!d.fxAlt;
+  const tab=$('[data-action=fxpads]',root);
+  tab.textContent=d.mode==='fxpads'?(direct?'FX 1':'FX 2'):'FX';
+  tab.title='Retoucher FX pour changer de banque';
   d.padEls.forEach((b,j)=>{
     const i=j;
     if(i>7)return;
@@ -116,13 +120,13 @@ function refresh(d){
     b.dataset.index=i;
     b.classList.toggle('named',stem||fxMode||sampler);
     b.classList.toggle('sounding',sampler&&!!slot?.voice);
-    b.style.setProperty('--amount',fxMode?Math.round(fxAmount(d,i)*100)+'%':'0%');
-    b.classList.toggle('intensity',fxMode&&i!==7);
+    b.style.setProperty('--amount',fxMode?Math.round((direct?(i===0?d.reverb:0):fxAmount(d,i))*100)+'%':'0%');
+    b.classList.toggle('intensity',fxMode&&(direct?i===0:i!==7));
     b.style.setProperty('--pad',stem?pads[i%4]:hot||fxMode||sampler?pads[i]:'var(--c)');
-    const on=sampler?!!slot:hot?value!=null:fxMode?fxOn(d,i):stem?!!d.parts&&(i<4?(d.solo<0?d.enabled[i]:d.solo===i):d.solo===i-4):!!d.loop&&d.beats===loops[i];
+    const on=sampler?!!slot:hot?value!=null:direct?(i===0?d.reverb>0:i<=3?!!d.roll&&d.beats===rolls[i]:false):fxMode?fxOn(d,i):stem?!!d.parts&&(i<4?(d.solo<0?d.enabled[i]:d.solo===i):d.solo===i-4):!!d.loop&&d.beats===loops[i];
     b.classList.toggle('set',on);
-    const label=sampler?(slot?.label||'+ '+(i+1)):stem?names[i%4]:fxMode?fx[i]:hot?i+1:loops[i];
-    const sub=sampler?(slot?.voice?'LECTURE':slot?.loop?'BOUCLE':slot?'PRÊT':'CAPTURE'):fxMode&&i<7?(fxOn(d,i)?Math.round(fxAmount(d,i)*100)+'%':'OFF'):stem?(i>=4?'SOLO':!d.parts?'Charger':on?'ON':'OFF'):hot&&value!=null?timecode(value):'';
+    const label=sampler?(slot?.label||'+ '+(i+1)):stem?names[i%4]:direct?livePads[i]:fxMode?fx[i]:hot?i+1:loops[i];
+    const sub=sampler?(slot?.voice?'LECTURE':slot?.loop?'BOUCLE':slot?'PRÊT':'CAPTURE'):direct?(i===0?(on?Math.round(d.reverb*100)+'%':'OFF'):i<=3?'MAINTENIR':i<7?'SORTIE':''):fxMode&&i<7?(fxOn(d,i)?Math.round(fxAmount(d,i)*100)+'%':'OFF'):stem?(i>=4?'SOLO':!d.parts?'Charger':on?'ON':'OFF'):hot&&value!=null?timecode(value):'';
     const text=label+'|'+sub;
     if(b.dataset.text!==text){
       b.dataset.text=text;
@@ -294,11 +298,17 @@ function initDeck(d){
   }
   $('.modes select',root).onchange=e=>{d.mode=e.target.value;refresh(d)};
   d.padEls.forEach(b=>{
-    let clear,long=false,y,initial,active;
+    let clear,long=false,y,initial,active,held=false;
     b.oncontextmenu=e=>e.preventDefault();
     b.onpointerdown=e=>{
       b.setPointerCapture(e.pointerId);long=false;
-      active=e.pointerId;y=e.clientY;initial=fxAmount(d,+b.dataset.index);
+      active=e.pointerId;y=e.clientY;const i=+b.dataset.index;
+      initial=fxAmount(d,d.fxAlt?i:3);
+      if(d.mode==='fxpads'&&!d.fxAlt&&rolls[i]){
+        long=true;held=startRoll(d,rolls[i]);
+        if(!held)notify('Lance la lecture avec BPM, sans boucle active.');
+        refresh(d);
+      }
       if(d.mode==='sampler')clear=setTimeout(()=>{
         long=true;samplePanel(d,+b.dataset.index);
       },550);
@@ -308,11 +318,16 @@ function initDeck(d){
     };
     b.onpointermove=e=>{
       if(e.pointerId!==active||d.mode!=='fxpads'||+b.dataset.index===7||!d.buffer)return;
+      if(!d.fxAlt&&+b.dataset.index!==0)return;
       const delta=y-e.clientY;
       if(Math.abs(delta)<5&&!long)return;
-      long=true;setFX(d,+b.dataset.index,clamp(initial+delta/110,0,1));
+      long=true;setFX(d,d.fxAlt?+b.dataset.index:3,clamp(initial+delta/110,0,1));
     };
-    b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{clearTimeout(clear);active=null};
+    b.onpointerup=b.onpointercancel=b.onlostpointercapture=e=>{
+      if(e.pointerId!==active)return;
+      clearTimeout(clear);active=null;
+      if(held){held=false;releaseRoll(d);refresh(d)}
+    };
     b.onclick=e=>{
       if(!long)usePad(d,+b.dataset.index,e.shiftKey);
       long=false;
@@ -353,6 +368,8 @@ function initDeck(d){
   refresh(d);
 }
 const names=['Voix','Drums','Basse','Instru'];
+const rolls=[0,.25,.5,1];
+const livePads=['Reverb','Roll ¼','Roll ½','Roll 1','Echo Out','Backspin','Vinyl Stop','Tout OFF'];
 const fx=['Écho ¼','Écho ½','Écho 1','Réverb','Passe-bas','Passe-haut','Dub','Tout OFF'];
 function fxOn(d,i){
   return i<3?!!d.echo&&d.echoTime===[.25,.5,1][i]:[d.reverb>0,d.filter<0,d.filter>0,!!d.echo&&d.echoTime===.75&&!!d.reverb&&d.filter<0,false][i-3];
@@ -534,7 +551,16 @@ function usePad(d,i,erase=false){
     }else if(d.cues[i]==null)d.cues[i]=d.beatAt(d.position());
     else d.go(d.cues[i]);
     save(d);
-  }else if(d.mode==='fxpads')return pressFX(d,i);
+  }else if(d.mode==='fxpads'){
+    if(d.fxAlt||i===7)return pressFX(d,i);
+    if(!i)return pressFX(d,3);
+    if(i<=3){
+      if(!startRoll(d,rolls[i]))return notify('Lance la lecture avec BPM, sans boucle active.');
+      const current=d.roll;
+      setTimeout(()=>{if(d.roll===current){releaseRoll(d);refresh(d)}},60000/(d.bpm*d.rate));
+    }else if(!exitFX(d,['echoOut','spin','brake'][i-4]))notify('Lance un titre avec BPM avant cet effet.');
+    refresh(d);return;
+  }
   else if(d.mode==='stems'){
     if(!d.parts)return stemPanel(d);
     if(i<4){d.solo=-1;d.enabled[i]=!d.enabled[i]}
@@ -674,11 +700,13 @@ function structurePanel(d){
 }
 function effects(d){
   panel('Effets et boucles · '+d.letter,
-    '<div class="row"><button id="slip">Slip Mode</button><button id="plan">Structure</button></div><h3>Beat Roll · maintenir en lecture</h3><div class="row">'+[.125,.25,.5,1].map((n,i)=>'<button data-roll="'+n+'">'+['⅛','¼','½','1'][i]+'</button>').join('')+'</div><div class="row"><button id="echoOut">Echo Out</button><button id="spin">Backspin</button><button id="brake">Vinyl Stop</button></div><small>Les trois sorties arrêtent la lecture. Slip conserve la progression pendant le scratch.</small>'+
+    '<div class="row"><button id="slip">Slip Mode</button><button id="plan">Structure</button></div><h3>Reverb et Beat Roll</h3><div class="row"><button id="padVerb">Reverb</button>'+[.25,.5,1].map((n,i)=>'<button data-roll="'+n+'">'+['¼','½','1'][i]+'</button>').join('')+'</div><div class="row"><button id="echoOut">Echo Out</button><button id="spin">Backspin</button><button id="brake">Vinyl Stop</button></div><small>Les trois sorties arrêtent la lecture. Slip conserve la progression pendant le scratch.</small>'+
     slider(d,'filter','Filtre',d.filter,-1)+slider(d,'echo','Écho',d.echo)+
     '<div class="row">'+[.25,.5,1].map((t,i)=>'<button data-delay="'+t+'" class="'+(t===d.echoTime?'selected':'')+'">'+['¼','½','1'][i]+' temps</button>').join('')+'</div>'+
     slider(d,'reverb','Réverb.',d.reverb)+'<button id="fxreset">Couper les effets</button>'+
     '<h3>Boucle en temps</h3><div class="row"><button id="shorter">÷ 2</button><button id="enableLoop"></button><button id="longer">× 2</button></div><div class="row"><button id="q">Quantification</button><button id="switch">Égaliseur</button></div><small>La quantification rapproche les nouveaux repères et le début des boucles du temps le plus proche.</small>',d);
+  $('#padVerb').classList.toggle('selected',d.reverb>0);
+  $('#padVerb').onclick=()=>{pressFX(d,3);effects(d)};
   $('#plan').onclick=()=>structurePanel(d);
   $('#slip').classList.toggle('selected',!!d.slip);
   $('#slip').onclick=e=>{d.slip=!d.slip;e.currentTarget.classList.toggle('selected',d.slip)};
@@ -880,7 +908,7 @@ function prefs(){
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
     '<div class="row"><button id="headphones">Préécoute casque</button></div>'+
     '<div class="row"><button id="gainAuto">Gain auto</button><button id="cut">Crossfader scratch</button></div><small>Le gain auto rapproche les niveaux moyens des deux titres. La courbe scratch ouvre chaque voie dès le bord du curseur.</small>'+
-    '<p>Flow DJ Pro · 5.6.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 5.6.1<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#gainAuto').classList.toggle('selected',mix.normalize);
   $('#cut').classList.toggle('selected',mix.curve==='cut');
@@ -992,7 +1020,8 @@ async function run(action,d){
     }
     case 'key':return keyPanel(d);
     case 'live':return toggleLive();
-    case 'hot':case 'fxpads':case 'sampler':case 'loops':d.mode=action;break;
+    case 'fxpads':d.fxAlt=d.mode==='fxpads'&&!d.fxAlt;d.mode=action;break;
+    case 'hot':case 'sampler':case 'loops':d.mode=action;break;
     case 'bank':d.bank=d.bank?0:4;break;
     case 'slower':case 'faster':return setSpeed(d,d.rate+(action==='slower'?-.001:.001));
     case 'pitchReset':return setSpeed(d,1);
@@ -1114,7 +1143,7 @@ const dock=document.createElement('div');
 dock.className='dock';
 dock.innerHTML=['Pads','Mixeur','Tempo','FX','Musique'].map((t,i)=>'<button>'+icon(['grid','mixer','tempo','fx','music'][i])+t+'</button>').join('');
 $('#board').append(dock);
-$$('button',dock).forEach((b,i)=>b.onclick=()=>[d=>{d.mode='hot';refresh(d)},eqPanel,tempoPanel,effects,showLibrary][i](decks[selected]));
+$$('button',dock).forEach((b,i)=>b.onclick=()=>[d=>{d.mode='hot';refresh(d)},eqPanel,tempoPanel,d=>{if(d.mode==='fxpads')effects(d);else run('fxpads',d)},showLibrary][i](decks[selected]));
 for(const d of decks){
   const w=$('.wave.'+letters[d.i]);
   $('b',w).textContent=d.i+1;
