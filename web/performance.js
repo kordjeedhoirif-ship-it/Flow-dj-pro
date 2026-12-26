@@ -20,20 +20,37 @@ export function exitFX(d,type){
   if(!d.playing||!d.period)return false;
   const c=d.mix.ctx,t=c.currentTime,beat=d.period/d.rate,p=d.position();
   if(type==='echoOut'){
-    const tap=c.createDelay(2),echo=c.createGain(),feedback=c.createGain();
-    tap.delayTime.value=beat/2;feedback.gain.value=.52;
-    d.lp.connect(tap);tap.connect(feedback);feedback.connect(tap);
-    tap.connect(echo);echo.connect(d.fader);
-    echo.gain.setValueAtTime(0,t);echo.gain.setTargetAtTime(.8,t+beat/2,.006);
-    echo.gain.setTargetAtTime(0,t+beat*3,.08);
-    const voice=d.voice;
-    const end=c.createConstantSource();end.start();end.stop(t+beat/2);
-    end.onended=()=>{
-      if(d.voice===voice)d.stop();
-      d.lp.disconnect(tap);
-      const tail=c.createConstantSource();tail.start();tail.stop(c.currentTime+beat*4);
-      tail.onended=()=>{tap.disconnect();feedback.disconnect();echo.disconnect()};
-    };
+    if(d.exitEcho)return false;
+    const interval=Math.min(1.9,beat), cut=t+interval;
+    const send=c.createGain(),tap=c.createDelay(2),echo=c.createGain(),feedback=c.createGain();
+    const hp=c.createBiquadFilter(),lp=c.createBiquadFilter();
+    hp.type='highpass';hp.frequency.value=180;
+    lp.type='lowpass';lp.frequency.value=4800;
+    tap.delayTime.value=interval;feedback.gain.value=.64;
+    send.gain.value=1;echo.gain.value=.9;
+    d.lp.connect(send);send.connect(tap);tap.connect(hp);hp.connect(lp);
+    lp.connect(feedback);feedback.connect(tap);lp.connect(echo);echo.connect(d.fader);
+    const dry=d.dry.gain;
+    dry.cancelScheduledValues(t);dry.setValueAtTime(dry.value,t);
+    dry.linearRampToValueAtTime(0,cut);
+    send.gain.setValueAtTime(1,t);send.gain.linearRampToValueAtTime(0,cut);
+    const voice=d.voice,end=c.createConstantSource(),tail=c.createConstantSource();
+    const state={cancel(){
+      if(d.exitEcho!==state)return;
+      d.exitEcho=null;
+      end.onended=tail.onended=null;
+      try{end.stop();tail.stop()}catch{}
+      d.lp.disconnect(send);
+      for(const n of [send,tap,hp,lp,feedback,echo,end,tail])n.disconnect();
+      d.update();
+    }};
+    d.exitEcho=state;
+    end.onended=()=>{if(d.exitEcho===state&&d.voice===voice)d.stop()};
+    echo.gain.setValueAtTime(.9,t);
+    echo.gain.setValueAtTime(.9,cut+interval*5);
+    echo.gain.linearRampToValueAtTime(0,cut+interval*9);
+    tail.onended=()=>state.cancel();
+    end.start(t);end.stop(cut);tail.start(t);tail.stop(cut+interval*9+.02);
     return true;
   }
   const reverse=type==='spin',seconds=Math.min(2,beat*2);

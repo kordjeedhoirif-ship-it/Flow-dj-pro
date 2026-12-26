@@ -123,7 +123,7 @@ function refresh(d){
     b.style.setProperty('--amount',fxMode?Math.round((direct?(i===0?d.reverb:0):fxAmount(d,i))*100)+'%':'0%');
     b.classList.toggle('intensity',fxMode&&(direct?i===0:i!==7));
     b.style.setProperty('--pad',stem?pads[i%4]:hot||fxMode||sampler?pads[i]:'var(--c)');
-    const on=sampler?!!slot:hot?value!=null:direct?(i===0?d.reverb>0:i<=3?!!d.roll&&d.beats===rolls[i]:false):fxMode?fxOn(d,i):stem?!!d.parts&&(i<4?(d.solo<0?d.enabled[i]:d.solo===i):d.solo===i-4):!!d.loop&&d.beats===loops[i];
+    const on=sampler?!!slot:hot?value!=null:direct?(i===0?d.reverb>0:i<=3?!!d.roll&&d.beats===rolls[i]:i===4?!!d.exitEcho:false):fxMode?fxOn(d,i):stem?!!d.parts&&(i<4?(d.solo<0?d.enabled[i]:d.solo===i):d.solo===i-4):!!d.loop&&d.beats===loops[i];
     b.classList.toggle('set',on);
     const label=sampler?(slot?.label||'+ '+(i+1)):stem?names[i%4]:direct?livePads[i]:fxMode?fx[i]:hot?i+1:loops[i];
     const sub=sampler?(slot?.voice?'LECTURE':slot?.loop?'BOUCLE':slot?'PRÊT':'CAPTURE'):direct?(i===0?(on?Math.round(d.reverb*100)+'%':'OFF'):i<=3?'MAINTENIR':i<7?'SORTIE':''):fxMode&&i<7?(fxOn(d,i)?Math.round(fxAmount(d,i)*100)+'%':'OFF'):stem?(i>=4?'SOLO':!d.parts?'Charger':on?'ON':'OFF'):hot&&value!=null?timecode(value):'';
@@ -387,8 +387,8 @@ function setFX(d,i,value){
 }
 function pressFX(d,i){
   const on=fxOn(d,i);
-  if(i===7){d.echo=d.reverb=0;setBand(d,'filter',0);return}
-  setFX(d,i,on?0:[.53,.53,.53,.48,.7,.66,.71][i]);
+  if(i===7){d.exitEcho?.cancel();d.echo=d.reverb=0;setBand(d,'filter',0);return}
+  setFX(d,i,on?0:[.53,.53,.53,.68,.7,.66,.71][i]);
 }
 function stemPanel(d){
   const buf=d.buffer;
@@ -908,7 +908,7 @@ function prefs(){
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
     '<div class="row"><button id="headphones">Préécoute casque</button></div>'+
     '<div class="row"><button id="gainAuto">Gain auto</button><button id="cut">Crossfader scratch</button></div><small>Le gain auto rapproche les niveaux moyens des deux titres. La courbe scratch ouvre chaque voie dès le bord du curseur.</small>'+
-    '<p>Flow DJ Pro · 5.6.1<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 5.6.2<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#gainAuto').classList.toggle('selected',mix.normalize);
   $('#cut').classList.toggle('selected',mix.curve==='cut');

@@ -99,6 +99,7 @@ class Deck {
   }
   load(buffer) {
     this.stop();
+    this.exitEcho?.cancel();
     this.buffer=buffer;
     this.worker?.terminate();
     this.worker=null;
@@ -135,7 +136,22 @@ class Deck {
     this.fader=c.createGain();
     this.level=meter(c);
     this.pan=c.createGain();
-    chain(...this.bands,this.hp,this.lp,this.fader,this.level.node,this.pan,out);
+    this.dry=c.createGain();
+    chain(...this.bands,this.hp,this.lp,this.dry,this.fader,this.level.node,this.pan,out);
+    this.roomSend=c.createGain();this.roomSend.gain.value=0;
+    const hall=c.createConvolver(), impulse=c.createBuffer(2,Math.floor(c.sampleRate*3.2),c.sampleRate);
+    for(let k=0;k<2;k++){
+      const a=impulse.getChannelData(k);let low=0;
+      for(let j=0;j<a.length;j++){
+        const sec=j/c.sampleRate, noise=Math.random()*2-1;
+        low+=.24*(noise-low);
+        a[j]=sec<.025?0:(.7*low+.3*noise)*Math.min(1,(sec-.025)/.045)*Math.exp(-6.9*sec/2.7);
+      }
+      for(const [ms,g] of [[29,.42],[43,.31],[67,.24],[89,.16]])a[Math.floor((ms+k*7)*c.sampleRate/1000)]+=g;
+    }
+    hall.buffer=impulse;
+    this.room=c.createGain();this.room.gain.value=.85;
+    chain(this.lp,this.roomSend,filter('highpass',180),filter('lowpass',7200),hall,this.room,this.fader);
     this.delay=c.createDelay(2);
     const feedback=c.createGain();
     feedback.gain.value=.36;
@@ -158,18 +174,8 @@ class Deck {
       this.lastTime=seconds;
     }
     smooth(this.wet.gain,this.echo*.85,t);
-    if(this.reverb>0&&!this.room){
-      const hall=c.createConvolver();
-      const impulse=c.createBuffer(2,Math.floor(c.sampleRate*1.65),c.sampleRate);
-      for(let k=0;k<2;k++){
-        const a=impulse.getChannelData(k);
-        for(let j=0;j<a.length;j++)a[j]=(Math.random()*2-1)*(1-j/a.length)**3;
-      }
-      hall.buffer=impulse;
-      this.room=c.createGain();this.room.gain.value=0;
-      chain(this.lp,hall,this.room,this.fader);
-    }
-    if(this.room)smooth(this.room.gain,this.reverb,t);
+    smooth(this.roomSend.gain,this.reverb*1.35,t,.035);
+    if(!this.exitEcho)smooth(this.dry.gain,1-.28*this.reverb,t,.035);
   }
   async toggleKey(){
     if(!this.locked){
@@ -241,6 +247,7 @@ class Deck {
   go(p,play=this.playing) {
     if(!this.buffer||!Number.isFinite(p))return;
     this.stop();
+    this.exitEcho?.cancel();
     const c=this.mix.ctx;
     this.anchor=clamp(p,0,Math.max(0,this.duration-.001));
     if(this.loop&&(this.anchor<this.loop.start||this.anchor>=this.loop.end))this.loop=null;
