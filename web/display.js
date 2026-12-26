@@ -44,9 +44,13 @@ export function paint(canvas,d,p,zoom,grid,overview=false,rgb=false) {
         const t=d.offset+j*step;
         if(t<0||t>dur)continue;
         const x=Math.round(X(t));
-        g.fillStyle=j%4?'#b7caff25':'#eef4ff64';g.fillRect(x,0,1,h);
-        if(!(j%4)){
-          g.fillStyle='#babfcc';g.fillText(String(j/4+1),x+4,11);
+        g.fillStyle=(j-(d.firstBeat||0))%4?'#b7caff25':'#eef4ff64';g.fillRect(x,0,1,h);
+        const relative=j-(d.firstBeat||0);
+        if(relative%d.phrase===0){
+          g.fillStyle=colors[3];g.fillRect(x,0,2,h);
+          g.fillText('P'+(relative/d.phrase+1),x+4,11);
+        }else if(!(relative%4)){
+          g.fillStyle='#babfcc';g.fillText(String(relative/4+1),x+4,11);
           g.fillRect(x,0,2,7);
         }
       }
@@ -123,7 +127,7 @@ export function paint(canvas,d,p,zoom,grid,overview=false,rgb=false) {
       for(let j=Math.ceil((start-d.offset)/d.period);j*d.period+d.offset<start+range;j++){
         const t=d.offset+j*d.period;
         if(t<0||t>dur)continue;
-        const x=Math.round(X(t)),major=j%4===0;
+        const x=Math.round(X(t)),major=(j-(d.firstBeat||0))%4===0;
         g.fillStyle=major?'#ffffff':'#ffffff98';
         g.fillRect(x,h-(major?9:5),major?2:1,major?9:5);
       }

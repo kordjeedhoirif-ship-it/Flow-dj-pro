@@ -62,7 +62,7 @@ export class Mixer {
     if (!this.ctx) return;
     const t=this.ctx.currentTime;
     smooth(this.output.gain,this.master,t);
-    for(const d of this.decks) smooth(d.pan.gain,clamp(this.crossGain(this.cross,d.i),0,1),t);
+    for(const d of this.decks) smooth(d.pan.gain,this.curve==="cut"?clamp((d.i?this.cross:1-this.cross)*12,0,1):clamp(this.crossGain(this.cross,d.i),0,1),t);
   }
   record(done,fail) {
     if(!window.MediaRecorder||!this.ctx.createMediaStreamDestination) throw new Error("Enregistrement indisponible dans ce navigateur.");
@@ -149,7 +149,7 @@ class Deck {
     if(!this.fader)return;
     const c=this.mix.ctx,t=c.currentTime;
     this.bands.forEach((f,i)=>smooth(f.gain,this.eq[i],t));
-    smooth(this.fader.gain,this.vol,t);
+    smooth(this.fader.gain,this.vol*(this.mix.normalize?this.wave?.gain??1:1),t,.08);
     smooth(this.lp.frequency,Math.min(c.sampleRate/2,22000*Math.pow(125,Math.min(0,this.filter))),t);
     smooth(this.hp.frequency,15*Math.pow(250,Math.max(0,this.filter)),t);
     const seconds=clamp((this.period||.5)*this.echoTime/this.rate,.02,1.98);

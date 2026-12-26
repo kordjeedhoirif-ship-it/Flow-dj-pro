@@ -1,3 +1,4 @@
+import {gainFor} from './crate.js';
 import {periodicTempo,phase} from './tags.js';
 // One 8 ms row contains the true stereo peak, residual power and 32 stereo
 // averages at 4 kHz. Keep only a few seconds of this intermediate form.
@@ -43,6 +44,7 @@ async function scan(buffer, process) {
   const n = Math.ceil(left.length * FPS / rate);
   const peaks = new Float32Array(n), low = new Float32Array(n), high = new Float32Array(n);
   const onsets = new Float32Array(n), middle = new Float32Array(n);
+  let power=0,peak=0;
   for (let i = 0; i < n; i += CHUNK) {
     const size = Math.min(n - i, CHUNK);
     const rows = await process('bands', reduce(left, right, rate, i, size));
@@ -52,11 +54,13 @@ async function scan(buffer, process) {
       high[i + j] = rows[5 * j + 2];
       onsets[i + j] = rows[5 * j + 3];
       middle[i+j] = rows[5*j+4];
+      power+=low[i+j]**2+middle[i+j]**2+high[i+j]**2;
+      peak=Math.max(peak,peaks[i+j]);
     }
   }
   let { bpm, offset, key, engine } = await process('tempo', onsets.slice());
   if(!bpm&&(bpm=periodicTempo(onsets)))offset=phase(onsets,bpm);
-  return { bpm, offset, key, onsets, peaks, low, middle, high, engine };
+  return { gain:gainFor(Math.sqrt(power/(2*n)),peak), bpm, offset, key, onsets, peaks, low, middle, high, engine };
 }
 
 export async function analyze(buffer) {

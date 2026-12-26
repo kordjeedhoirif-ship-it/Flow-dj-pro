@@ -1,3 +1,4 @@
+import {crate,pinch} from './crate.js';
 import {connect,demucs} from './demucs.js';
 import {bank,pack,unpack,drawPart,cue,stopCue} from './studio.js';
 import {readTags,phase} from './tags.js';
@@ -29,6 +30,15 @@ const demos=[
   {id:'sol',title:'Soleil Rouge',artist:'Flow · Melodic House',bpm:124,offset:0}
 ];
 const library=[...demos];
+mix.normalize=preference('normalize',false);
+mix.curve=preference('curve','power');
+const restored=crate('getAll').then(items=>{
+  for(const item of items)if(!library.some(t=>t.id===item.id))library.push(item);
+}).catch(()=>{});
+async function remember(item){
+  try{await crate('put',item);item.kept=true;return true}
+  catch{notify('Espace insuffisant ou stockage indisponible.');return false}
+}
 const session=[];
 let timer,zoom=1,grid=true,remaining=false,rec,recStart,dirty=true;
 const icon=k=>'<svg class="icon" aria-hidden="true"><use href="#i-'+k+'"/></svg>';
@@ -56,7 +66,7 @@ const uiFor=el=>decks[letters.indexOf(el.closest('[data-for]')?.dataset.for)];
 const toggle=(el,on)=>{el.classList.toggle('on',on);el.setAttribute('aria-pressed',String(on))};
 function save(d){
   if(!d.item)return;
-  try{localStorage.setItem('flow3:'+d.item.id,JSON.stringify({cues:d.cues,cue:d.cue,bpm:d.bpm,offset:d.offset}))}catch{}
+  try{localStorage.setItem('flow3:'+d.item.id,JSON.stringify({firstBeat:d.firstBeat,phrase:d.phrase,cues:d.cues,cue:d.cue,bpm:d.bpm,offset:d.offset}))}catch{}
 }
 function restore(item){
   try{return JSON.parse(localStorage.getItem('flow3:'+item.id))}catch{return null}
@@ -152,7 +162,7 @@ async function load(d,item){
     if(job!==d.job)return;
     if(d.playing){notify('Chargement annulé pour préserver la lecture.');return}
     const saved=restore(item);
-    d.load(decoded);
+    d.load(decoded);d.firstBeat=saved?.firstBeat||0;d.phrase=saved?.phrase||16;
     d.item=item;d.mode='hot';d.bank=0;d.loading=false;d.analyzing=true;
     d.partner.link=false;
     const art=item.file?'radial-gradient(circle at 30% 25%,var(--c),#1a2636 65%,#0d1016)':'url(media/'+item.id+'.svg)';
@@ -183,7 +193,7 @@ async function load(d,item){
         d.bpm=+data.bpm.toFixed(2);d.offset=data.offset;
         d.update();
       }
-      item.detected=d.bpm;updateDrift(d);refresh(d.partner);
+      item.detected=d.bpm;if(item.kept)remember(item);d.update();updateDrift(d);refresh(d.partner);
       if(!d.bpm)notify('Tempo incertain sur '+d.letter+' · touche BPM pour le régler.');
     }catch{notify('Analyse indisponible. Tu peux lire le titre et saisir son tempo.')}
   }catch{
@@ -307,11 +317,12 @@ function initDeck(d){
       e.preventDefault();d.go(d.position()+(e.key==='ArrowRight'?.2:-.2));dirty=true;
     }
   };
+  pinch(d.waveform,()=>zoom,v=>{zoom=clamp(v,.44,5);dirty=true});
   for(const el of [d.disc,d.over,d.waveform]){
     let pos,angle,x,was,rect,last,heard;
     const radians=e=>Math.atan2(e.clientY-rect.top-rect.height/2,e.clientX-rect.left-rect.width/2);
     function follow(e){
-      if(!d.buffer)return;
+      if(!d.buffer||el.pinching)return;
       if(el===d.disc){
         let diff=radians(e)-angle;angle=radians(e);
         pos+=Math.atan2(Math.sin(diff),Math.cos(diff))*1.8/(2*Math.PI);
@@ -533,10 +544,29 @@ function setLoop(d,n,resize=false){
   refresh(d);
 }
 function showLibrary(){
-  panel('Bibliothèque','<button id="add" class="primary">'+icon('plus')+' Importer des fichiers</button><input id="files" type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.aiff" multiple hidden><input type="search" placeholder="Rechercher un morceau" aria-label="Recherche"><div id="list"></div><p>Les fichiers restent sur cet appareil. La liste est conservée pendant la session. Les repères sont mémorisés pour la prochaine importation.</p><div id="recordings"></div>');
+  panel('Bibliothèque','<button id="add" class="primary">'+icon('plus')+' Importer des fichiers</button><input id="files" type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.aiff" multiple hidden><input type="search" placeholder="Rechercher un morceau" aria-label="Recherche"><div id="list"></div><p>Les fichiers restent sur cet appareil. Épingle un titre avec + pour conserver une copie dans ce navigateur. ✓ retire cette copie. Les autres fichiers restent disponibles pendant la session.</p><div id="recordings"></div>');
   const search=$('input[type=search]',body);
   search.insertAdjacentHTML('afterend','<div class="row"><button id="scan">Analyser les titres</button><button id="matchA">Accord A</button><button id="matchB">Accord B</button></div><small id="scanState"></small>');
-  let target=null;
+  search.insertAdjacentHTML('beforebegin','<div class="row"><button id="folder">Dossier</button><input id="directory" type="file" webkitdirectory multiple hidden><button id="keep">Tout garder</button><button id="only">Épinglés</button></div><div class="row"><select id="sort" aria-label="Trier"><option value="">Ajout</option><option value="title">Titre</option><option value="bpm">BPM</option><option value="key">Tonalité</option></select><button id="stars">★ Favoris</button></div>');
+  let target=null,only=false,stars=false;
+  const sort=$('#sort');
+  sort.onchange=()=>paintList();
+  $('#folder').hidden=!('webkitdirectory' in $('#directory'));
+  $('#folder').onclick=()=>$('#directory').click();
+  $('#directory').onchange=e=>{
+    Array.from(e.target.files).filter(f=>f.type.startsWith('audio/')||/\.(mp3|wav|flac|m4a|aiff|ogg)$/i.test(f.name)).forEach(itemFrom);
+    e.target.value='';paintList();
+  };
+  $('#keep').onclick=async e=>{
+    const button=e.currentTarget;button.disabled=true;
+    for(const t of library.filter(t=>t.file&&!t.kept)){
+      if(!button.isConnected||!await remember(t))break;
+    }
+    button.disabled=false;if(button.isConnected)paintList();
+  };
+  $('#only').onclick=e=>{only=!only;e.currentTarget.classList.toggle('selected',only);paintList()};
+  $('#stars').onclick=e=>{stars=!stars;e.currentTarget.classList.toggle('selected',stars);paintList()};
+  restored.then(()=>{if(search.isConnected)paintList()});
   for(const d of decks)$('#match'+d.letter).onclick=()=>{
     if(!playingKey(d))return notify('Règle la tonalité de '+d.letter+' avec le bouton ?');
     target=target===d?null:d;paintList();
@@ -553,7 +583,7 @@ function showLibrary(){
         const bytes=await t.file.arrayBuffer();t.tags=readTags(bytes);
         const data=await analyze(await decoder.decodeAudioData(bytes));
         t.detectedKey=t.tags.key||data.key;t.key=allKeys.find(k=>k.code===preference('key:'+t.id,null))||t.detectedKey;
-        t.detected=restore(t)?.bpm||t.tags.bpm||+data.bpm.toFixed(2);
+        t.detected=restore(t)?.bpm||t.tags.bpm||+data.bpm.toFixed(2);if(t.kept)await remember(t);
       }catch{failures++}
       if(button.isConnected)paintList();
     }
@@ -564,12 +594,31 @@ function showLibrary(){
     const list=$('#list');
     list.replaceChildren();
     for(const d of decks)$('#match'+d.letter).classList.toggle('selected',d===target);
-    library.filter(t=>(!target||t!==target.item&&compatible(playingKey(target),t.key))&&
-      (t.title+' '+t.artist+' '+(t.key?.code||'')).toLowerCase().includes(search.value.toLowerCase())).forEach(t=>{
+    library.filter(t=>(!only||t.kept)&&(!stars||t.star)&&(!target||t!==target.item&&compatible(playingKey(target),t.key))&&
+      (t.title+' '+t.artist+' '+(t.key?.code||'')).toLowerCase().includes(search.value.toLowerCase())).sort((a,b)=>{
+        if(sort.value==='title')return a.title.localeCompare(b.title);
+        if(sort.value==='key')return (a.key?.code||'Z').localeCompare(b.key?.code||'Z','fr',{numeric:true});
+        if(sort.value==='bpm')return (a.detected||a.bpm||999)-(b.detected||b.bpm||999);
+        return 0;
+      }).forEach(t=>{
       const row=document.createElement('div');row.className='trackItem';
       row.innerHTML='<div><strong></strong><small></small></div>';
       $('strong',row).textContent=t.title;
       $('small',row).textContent=t.artist+(t.detected||t.bpm?' · '+(t.detected||t.bpm)+' BPM':'')+(t.key?' · '+t.key.code+' '+t.key.name:'detectedKey' in t?' · ?':'');
+      if(t.file){
+        const pin=document.createElement('button'),star=document.createElement('button');
+        pin.textContent=t.kept?'✓':'+';pin.ariaLabel=t.kept?'Retirer la copie':'Épingler';
+        star.textContent=t.star?'★':'☆';star.ariaLabel='Favori';
+        pin.onclick=async()=>{
+          if(t.kept){
+            if(!confirm('Retirer la copie locale de '+t.title+' ? Le fichier original reste intact.'))return;
+            try{await crate('delete',t);t.kept=false}catch{return notify('Suppression impossible')}
+          }else await remember(t);
+          if(search.isConnected)paintList();
+        };
+        star.onclick=async()=>{t.star=!t.star;if(t.kept)await remember(t);if(search.isConnected)paintList()};
+        row.append(star,pin);
+      }
       decks.forEach(d=>{
         const b=document.createElement('button');b.textContent=d.letter;b.className=d.letter;
         b.ariaLabel='Charger '+t.title+' sur '+d.letter;
@@ -636,6 +685,7 @@ function tempoPanel(d){
     '<div class="row"><button id="normal">Vitesse originale</button><button id="resetgrid">BPM détecté</button></div>'+
     '<h3>Tempo original du fichier</h3><div class="row"><input aria-label="BPM original" id="base" type="number" step=".01" min="35" max="300" value="'+(d.bpm||'')+'"><button id="tap">Tap BPM</button><button id="validate" class="primary">Appliquer</button></div>'+
     '<div class="row"><button id="regrid">Fixer un temps ici</button><button id="offsetminus">−10 ms</button><button id="offsetplus">+10 ms</button></div>'+
+    '<div class="row"><button id="phraseStart">Début de phrase ici</button><select id="phrase" aria-label="Longueur de phrase">'+[8,16,32,64].map(n=>'<option value="'+n+'">'+n+' temps</option>').join('')+'</select></div>'+
     '<small id="phase"></small><p>Appuie au moins quatre fois sur Tap BPM en rythme, puis applique la valeur. Active Key Lock pour conserver la tonalité lorsque le tempo change. Des artefacts sont possibles aux vitesses extrêmes.</p>',d);
   bindSmart();$('#setKey').onclick=()=>keyPanel(d);
   const lock=$('#keylock');
@@ -675,6 +725,12 @@ function tempoPanel(d){
   }
   $('#validate').onclick=()=>{if(gridValue(+base.value,d.offset))modal.close()};
   $('#resetgrid').onclick=()=>gridValue(d.item.bpm||d.wave?.bpm||0,d.item.offset??d.wave?.offset??0);
+  $('#phrase').value=d.phrase;
+  $('#phrase').onchange=e=>{d.phrase=+e.target.value;save(d);dirty=true};
+  $('#phraseStart').onclick=()=>{
+    if(!d.period)return notify('Règle le BPM.');
+    d.firstBeat=Math.round((d.position()-d.offset)/d.period);grid=true;save(d);dirty=true;modal.close();
+  };
   $('#regrid').onclick=()=>gridValue(+base.value,d.position());
   $('#offsetminus').onclick=()=>gridValue(+base.value,d.offset-.01);
   $('#offsetplus').onclick=()=>gridValue(+base.value,d.offset+.01);
@@ -780,8 +836,13 @@ function prefs(){
     '<div class="row"><button id="midi">Contrôleur MIDI</button><button id="live">Mode Live</button></div>'+
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
     '<div class="row"><button id="headphones">Préécoute casque</button></div>'+
-    '<p>Flow DJ Pro · 5.2.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<div class="row"><button id="gainAuto">Gain auto</button><button id="cut">Crossfader scratch</button></div><small>Le gain auto rapproche les niveaux moyens des deux titres. La courbe scratch ouvre chaque voie dès le bord du curseur.</small>'+
+    '<p>Flow DJ Pro · 5.5.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
+  $('#gainAuto').classList.toggle('selected',mix.normalize);
+  $('#cut').classList.toggle('selected',mix.curve==='cut');
+  $('#gainAuto').onclick=e=>{mix.normalize=!mix.normalize;persist('normalize',mix.normalize);e.currentTarget.classList.toggle('selected',mix.normalize);decks.forEach(d=>d.update())};
+  $('#cut').onclick=e=>{mix.curve=mix.curve==='cut'?'power':'cut';persist('curve',mix.curve);e.currentTarget.classList.toggle('selected',mix.curve==='cut');mix.apply()};
   $('#center').onclick=()=>{const el=$('[data-control=cross]');el.value=.5;param(el);notify('Crossfader centré')};
   $('#grid').classList.toggle('selected',grid);$('#remain').classList.toggle('selected',remaining);
   $('#grid').onclick=()=>{grid=!grid;dirty=true;$('#grid').classList.toggle('selected',grid)};

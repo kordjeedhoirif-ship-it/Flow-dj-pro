@@ -62,3 +62,10 @@ test('returns no grid for silence, an isolated transient, or uncorrelated noise'
   }
   assert.equal((await analyze(audio(8000, data))).bpm, 0);
 });
+import {gainFor} from '../web/crate.js';
+test('gain stays bounded for silent, quiet and loud material',()=>{
+  assert.equal(gainFor(0,0),1);
+  assert.equal(gainFor(.02,.2),1.6);
+  assert.ok(gainFor(.25,.95)<1);
+  assert.ok(gainFor(.05,1)<=.94);
+});

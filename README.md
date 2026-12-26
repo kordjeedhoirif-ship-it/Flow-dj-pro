@@ -1,7 +1,9 @@
-# Flow DJ Pro 5.2.0
+# Flow DJ Pro 5.5.0
 
 [Ouvrir les platines](https://kordjeedhoirif-ship-it.github.io/Flow-dj-pro/)
  
+Dans Musique, + conserve une copie locale du titre dans ce navigateur et ✓ la retire. Tout garder copie les imports dans la limite du stockage disponible. Les favoris des titres épinglés persistent. Le menu BPM permet de choisir une longueur de phrase et son début manuel. Pince les ondes pour ajuster le zoom. Réglages propose le gain auto estimé sur le niveau moyen et une courbe scratch optionnelle.
+
 Après séparation, retouche Stems pour parcourir les quatre formes d’onde, doser le filtre et l’écho par piste ou conserver une copie locale des pistes brutes dans IndexedDB. Pour restaurer, recharge le même fichier dans le même navigateur et ouvre Stems. Les réglages de mixage ne sont pas sauvegardés. La copie dépend du quota du navigateur.
 Les MP3 avec tags TBPM et TKEY (ID3v2.3 et 2.4 courants) utilisent ces indications après les corrections manuelles et avant la détection audio. Une seconde analyse rythmique recherche les répétitions si la première échoue. Après séparation, touche à nouveau Stems pour ajuster les volumes ou exporter chaque piste brute en WAV 16 bits.
 
@@ -40,7 +42,7 @@ Station DJ web à deux platines pour écran tactile et ordinateur. Les extraits 
 | Mixer | Glisser les potentiomètres de haut en bas. Double-cliquer pour remettre à zéro. En portrait, sélectionner la platine puis Mixeur en bas. |
 | Clavier | A / L pour les lectures, S / K pour CUE, espace pour le transport commun. |
 
-Dans Safari sur iPhone, ouvrir l'adresse HTTPS, puis utiliser **Partager → Sur l'écran d'accueil**. Après le premier chargement complet et l'installation du cache, l'interface et les démos sont utilisables hors connexion. Les imports et les mix enregistrés restent en mémoire pendant la session. Les repères et corrections manuelles sont conservés dans le stockage local du navigateur si disponible. Réimporter le même fichier pour les retrouver.
+Dans Safari sur iPhone, ouvrir l'adresse HTTPS, puis utiliser **Partager → Sur l'écran d'accueil**. Après le premier chargement complet et l'installation du cache, l'interface et les démos sont utilisables hors connexion. Les imports non épinglés et les mix enregistrés restent en mémoire pendant la session. Les repères et corrections manuelles sont conservés dans le stockage local du navigateur si disponible. Réimporter le même fichier pour les retrouver.
 
 ## Architecture
 
