@@ -4,3 +4,4 @@
 /screens/
 /Cargo.lock
 .DS_Store
+.flow-demucs/

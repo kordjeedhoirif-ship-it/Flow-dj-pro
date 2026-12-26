@@ -1,3 +1,4 @@
+import {connect,demucs} from './demucs.js';
 import {bank,pack,unpack,drawPart,cue,stopCue} from './studio.js';
 import {readTags,phase} from './tags.js';
 import {stemWav} from './export.js';
@@ -363,6 +364,7 @@ function stemPanel(d){
     '<div class="row"><button id="recover" hidden>Restaurer les stems</button><button id="forget" hidden>Oublier la copie</button></div>'+
     (ready?'<div class="row"><button id="storeParts">Sauvegarder sur cet appareil</button></div><h3>Mixage par piste</h3>'+names.map((name,i)=>'<canvas class="stemWave" data-part="'+i+'" aria-label="'+name+'"></canvas><label class="sliderRow"><span>'+name+'</span><input type="range" min="0" max="100" data-level="'+i+'" value="'+Math.round(d.levels[i]*100)+'"><output>'+Math.round(d.levels[i]*100)+'%</output></label><div class="stemKnobs">'+['tone','send'].map((k,j)=>'<label>'+(j?'Écho':'Filtre')+'<input type="range" min="0" max="100" value="'+Math.round(d[k][i]*100)+'" data-stemfx="'+k+'" data-part="'+i+'"></label>').join('')+'</div>').join('')+
     '<div class="row"><button id="resetParts">Réinitialiser</button><button id="resumeParts">Afficher les pads</button><button id="original">Mix original</button></div><h3>Exporter une piste WAV</h3><small>Audio brut avant réglage du volume et des effets.</small><div class="row">'+names.map((n,i)=>'<button data-wav="'+i+'">'+n+'</button>').join('')+'</div>':'')+
+    '<h3>Demucs · HTDemucs</h3><div id="demucsBox"><p>Sur ordinateur, lance la version locale pour séparer les quatre pistes avec Demucs.</p><a href="https://github.com/kordjeedhoirif-ship-it/Flow-dj-pro#demucs" target="_blank" rel="noopener">Installer sur ordinateur</a></div>'+
     '<h3>Stems IA · expérimental</h3><p>Le modèle local estime quatre pistes à partir du spectre stéréo. Les voix et les instruments peuvent se mélanger. Six minutes maximum.</p>'+
     '<button id="neural" class="primary" '+(buf.duration>360?'disabled':'')+'>Séparer avec IA</button><p id="progress" aria-live="polite"></p>'+
     '<h3>Estimation locale</h3><p>Filtrage du centre stéréo, des fréquences et des attaques. Les instruments peuvent se mélanger à la voix. Sans IA, jusqu’à 6 minutes.</p>'+
@@ -430,6 +432,25 @@ function stemPanel(d){
     $('#estimate').disabled=$('#neural').disabled=buf.duration>360;
     d.worker?.terminate();d.worker=null;
   };
+  const box=$('#demucsBox');
+  connect().then(available=>{
+    if(!available||!box.isConnected)return;
+    box.innerHTML='<p>Calcul local sur CPU · 6 minutes maximum. Le premier lancement télécharge le modèle. Fermer cette fenêtre abandonne le résultat, le calcul peut continuer.</p><button id="demucs" class="primary">Séparer avec Demucs</button><p role="status"></p>';
+    const go=$('#demucs');
+    go.disabled=buf.duration>360;
+    go.onclick=async()=>{
+      if(buf.duration>360)return;
+      busy();
+      const controller=new AbortController();
+      modal.addEventListener('close',()=>controller.abort(),{once:true});
+      const start=Date.now(),tick=setInterval(()=>box.lastElementChild.textContent='Calcul en cours · '+Math.floor((Date.now()-start)/1000)+' s',1000);
+      try{
+        const parts=await demucs(buf,controller.signal);
+        if(modal.open&&box.isConnected&&buf===d.buffer){d.root.dataset.separator='HTDemucs';install(parts,false)}
+      }catch(e){if(!controller.signal.aborted)fail(e.message)}
+      finally{clearInterval(tick);box.lastElementChild.textContent=''}
+    };
+  });
   $('#estimate').onclick=$('#neural').onclick=e=>{
     const neural=e.currentTarget.id==='neural';
     busy();
@@ -759,7 +780,7 @@ function prefs(){
     '<div class="row"><button id="midi">Contrôleur MIDI</button><button id="live">Mode Live</button></div>'+
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
     '<div class="row"><button id="headphones">Préécoute casque</button></div>'+
-    '<p>Flow DJ Pro · 5.1.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 5.2.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#center').onclick=()=>{const el=$('[data-control=cross]');el.value=.5;param(el);notify('Crossfader centré')};
   $('#grid').classList.toggle('selected',grid);$('#remain').classList.toggle('selected',remaining);

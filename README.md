@@ -1,4 +1,4 @@
-# Flow DJ Pro 5.1.0
+# Flow DJ Pro 5.2.0
 
 [Ouvrir les platines](https://kordjeedhoirif-ship-it.github.io/Flow-dj-pro/)
  
@@ -71,3 +71,15 @@ L'analyse ajuste une grille fixe et peut confondre le tempo et ses multiples. Le
 **Stems → Séparer avec IA** utilise un petit réseau de neurones local pour prédire des masques par fréquence. L’inférence s’exécute dans un worker Rust/Wasm avec repli JavaScript. Le modèle a été entraîné sur des enveloppes spectrales synthétiques, sans enregistrement de voix réelles. Sa qualité sur des titres chantés n’est pas établie. Les fuites entre instruments sont possibles. Les trois estimations sont monophoniques et les informations latérales restent dans la piste instrumentale. La somme des quatre reconstitue le signal stéréo original. Ferme la fenêtre pour annuler le calcul. Reviens dans Stems pour restaurer le mix original.
 
 Le script tools/train_masks.py permet de régénérer les poids avec Python, NumPy et scikit-learn. Le modèle et les fichiers de traitement sont inclus dans le cache hors connexion. Aucun morceau n’est envoyé à un service externe.
+
+## Demucs
+
+[Télécharger le ZIP de Flow DJ](https://github.com/kordjeedhoirif-ship-it/Flow-dj-pro/archive/refs/heads/main.zip) puis décompresser le dossier. Sur Mac Apple Silicon avec Python 3.11 ou 3.12, ouvrir le Terminal dans ce dossier et lancer la commande suivante.
+
+```sh
+bash Demucs.command
+```
+
+Le navigateur ouvre http://127.0.0.1:8765/ sur le même ordinateur. Garde le terminal ouvert. Charge ton morceau, touche Stems puis Séparer avec Demucs. Le premier traitement télécharge les poids HTDemucs. La séparation CPU peut prendre plusieurs minutes. Un gain commun évite les dépassements de niveau au format WAV. Les pistes stéréo apparaissent dans le mixeur et peuvent être sauvegardées ou exportées. Limite de 6 minutes par morceau. Ctrl+C arrête le serveur.
+
+Pour Linux ou Windows avec Python 3.11, crée un environnement virtuel puis installe requirements-demucs.txt et lance demucs_local.py dans cet environnement. Le serveur écoute uniquement sur la boucle locale. Il traite les échantillons en mémoire. La version GitHub Pages et l’iPhone gardent les modes embarqués et l’import des quatre WAV. Le ZIP utilise le moteur JS de secours pour les fonctions Rust non compilées.
