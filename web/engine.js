@@ -162,6 +162,38 @@ class Deck {
     }
     if(this.room)smooth(this.room.gain,this.reverb,t);
   }
+  async toggleKey(){
+    if(!this.locked){
+      await this.mix.start();
+      const c=this.mix.ctx;
+      if(!c.audioWorklet)throw Error('Key Lock indisponible sur ce navigateur.');
+      this.mix.module ||= c.audioWorklet.addModule('./keylock.js');
+      await this.mix.module;
+    }
+    this.locked=!this.locked;
+    if(this.playing)this.go(this.position(),true);
+  }
+  scratch(from,to,elapsed){
+    const c=this.mix.ctx,buf=this.buffer;
+    if(!c||!buf||Math.abs(to-from)<.0002)return;
+    const hz=buf.sampleRate, speed=clamp(Math.abs(to-from)/elapsed,.15,4);
+    const dir=to>from?1:-1,start=Math.floor(from*hz);
+    const n=Math.min(Math.round(hz*speed*.045),dir>0?buf.length-start:start+1);
+    if(n<8)return;
+    const slice=c.createBuffer(Math.min(2,buf.numberOfChannels),n,hz);
+    for(let ch=0;ch<slice.numberOfChannels;ch++){
+      const src=buf.getChannelData(ch),dst=slice.getChannelData(ch);
+      for(let i=0;i<n;i++)dst[i]=src[start+i*dir];
+    }
+    const source=c.createBufferSource(), gain=c.createGain(),t=c.currentTime;
+    source.buffer=slice;source.playbackRate.value=speed;
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(.58,t+Math.min(.004,n/hz/speed/2));
+    gain.gain.linearRampToValueAtTime(0,t+n/hz/speed);
+    chain(source,gain,this.bands[0]);
+    source.onended=()=>{source.disconnect();gain.disconnect()};
+    source.start(t);
+  }
   position(t=this.now){
     let p=this.anchor;
     if(this.voice)p+=Math.max(0,t-this.since)*this.rate;
@@ -190,13 +222,17 @@ class Deck {
       src.loopEnd=this.loop.end;
       src.loop=true;
     }
-    chain(src,gate,this.bands[0]);
-    this.voice={src,gate};
+    let pitch;
+    if(this.locked){
+      pitch=new AudioWorkletNode(c,'flow-lock',{outputChannelCount:[2],parameterData:{speed:this.rate}});
+      chain(src,pitch,gate,this.bands[0]);
+    }else chain(src,gate,this.bands[0]);
+    this.voice={src,gate,pitch};
     this.since=c.currentTime;
     gate.gain.setValueAtTime(0,this.since);
     gate.gain.linearRampToValueAtTime(1,this.since+.003);
     src.onended=()=>{
-      src.disconnect();gate.disconnect();
+      src.disconnect();pitch?.disconnect();gate.disconnect();
       if(this.voice?.src===src){this.voice=null;this.anchor=0;this.link=false;}
     };
     src.start(this.since,this.anchor);
@@ -205,6 +241,7 @@ class Deck {
     const t=this.now;
     this.anchor=this.position(t);this.since=t;
     this.rate=clamp(rate,.5,2);
+    this.voice?.pitch?.parameters.get("speed").setValueAtTime(this.rate,t);
     if(this.voice)this.voice.src.playbackRate.setValueAtTime(this.rate,t);
     this.update();
   }

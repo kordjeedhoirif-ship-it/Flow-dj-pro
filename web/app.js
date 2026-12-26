@@ -241,7 +241,7 @@ function initDeck(d){
     }
   };
   for(const el of [d.disc,d.over,d.waveform]){
-    let pos,angle,x,was,rect;
+    let pos,angle,x,was,rect,last,heard;
     const radians=e=>Math.atan2(e.clientY-rect.top-rect.height/2,e.clientX-rect.left-rect.width/2);
     function follow(e){
       if(!d.buffer)return;
@@ -252,11 +252,17 @@ function initDeck(d){
       else pos-=(e.clientX-x)*d.rate*span(el,zoom)/rect.width;
       x=e.clientX;
       pos=clamp(pos,0,d.duration);
+      if(el===d.disc&&e.timeStamp-last>=10){
+        d.scratch(heard,pos,(e.timeStamp-last)/1000);
+        last=e.timeStamp;heard=pos;
+      }
       d.go(pos,false);dirty=true;
     }
     drag(el,e=>{
       rect=el.getBoundingClientRect();angle=radians(e);x=e.clientX;
-      was=d.playing;pos=d.position();d.stop();follow(e);
+      was=d.playing;pos=d.position();last=e.timeStamp;heard=pos;
+      if(el===d.disc&&d.buffer)mix.start().catch(()=>notify('Audio indisponible'));
+      d.stop();follow(e);
     },follow,()=>{if(was)d.go(pos,true);refresh(d)});
   }
   refresh(d);
@@ -353,10 +359,25 @@ function tempoPanel(d){
   if(!d.buffer)return notify('Charge un morceau.');
   const range=Math.max(.16,Math.abs(d.rate-1));
   panel('Tempo et grille · '+d.letter,slider(d,'tempo','Vitesse',d.rate-1,-range,range)+
+    '<div class="row"><button id="keylock">Key Lock</button></div>'+
     '<div class="row"><button id="normal">Vitesse originale</button><button id="resetgrid">BPM détecté</button></div>'+
     '<h3>Tempo original du fichier</h3><div class="row"><input aria-label="BPM original" id="base" type="number" step=".01" min="35" max="300" value="'+(d.bpm||'')+'"><button id="tap">Tap BPM</button><button id="validate" class="primary">Appliquer</button></div>'+
     '<div class="row"><button id="regrid">Fixer un temps ici</button><button id="offsetminus">−10 ms</button><button id="offsetplus">+10 ms</button></div>'+
-    '<small id="phase"></small><p>Appuie au moins quatre fois sur Tap BPM en rythme, puis applique la valeur. Le réglage de vitesse modifie aussi la tonalité.</p>',d);
+    '<small id="phase"></small><p>Appuie au moins quatre fois sur Tap BPM en rythme, puis applique la valeur. Active Key Lock pour conserver la tonalité lorsque le tempo change. Des artefacts sont possibles aux vitesses extrêmes.</p>',d);
+  const lock=$('#keylock');
+  function showLock(){
+    lock.classList.toggle('selected',!!d.locked);
+    lock.textContent='Key Lock · '+(d.locked?'activé':'désactivé');
+    lock.setAttribute('aria-pressed',String(!!d.locked));
+    $('.bpm small',d.head).textContent=d.locked?'BPM ♪':'BPM';
+  }
+  showLock();
+  lock.onclick=async()=>{
+    lock.disabled=true;
+    try{await d.toggleKey();showLock()}
+    catch{notify('Key Lock indisponible. Vérifie ta connexion et ton navigateur.')}
+    finally{lock.disabled=false}
+  };
   const base=$('#base');
   const label=()=>$('#phase').textContent='Décalage de grille · '+Math.round(d.offset*1000)+' ms';
   label();
@@ -387,7 +408,7 @@ function prefs(){
   panel('Réglages',slider(decks[0],'master','Master',mix.master)+
     '<div class="row"><button id="grid">Grille rythmique</button><button id="remain">Temps restant</button></div>'+
     '<div class="row"><button id="center">Centrer le crossfader</button><button id="guide">Guide rapide</button></div>'+
-    '<p>Flow DJ Pro · 3.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 3.1<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#center').onclick=()=>{const el=$('[data-control=cross]');el.value=.5;param(el);notify('Crossfader centré')};
   $('#grid').classList.toggle('selected',grid);$('#remain').classList.toggle('selected',remaining);
@@ -398,7 +419,7 @@ function prefs(){
 function guide(){
   panel('Prendre les platines','<p><b>Premier mix.</b> Lance A, puis touche SYNC sur B et lance B. Glisse le crossfader de A vers B. Les démos sont en pause au neuvième temps pour laisser de la musique de chaque côté du repère central.</p>'+
     '<p><b>Ta musique.</b> Appuie sur la pochette ou glisse un fichier sur une platine en pause. La bibliothèque accepte plusieurs fichiers à la fois.</p>'+
-    '<p><b>Repères.</b> Fais tourner le disque ou glisse la forme d’onde. À l’arrêt, CUE mémorise la position. Pendant la lecture, CUE y ramène la piste en pause. Touche un pad vide pour placer un Hot Cue et maintiens-le pour l’effacer.</p>'+
+    '<p><b>Repères.</b> Tourne le disque pour scratcher dans les deux sens. Glisse la forme d’onde pour te déplacer en silence. À l’arrêt, CUE mémorise la position. Pendant la lecture, CUE y ramène la piste en pause. Touche un pad vide pour placer un Hot Cue et maintiens-le pour l’effacer.</p>'+
     '<p><b>Tempo.</b> Appuie sur le BPM pour ajuster la grille. SYNC adapte le tempo et cale la phase si l’autre piste joue. Il faut parfois corriger le calage à l’oreille. Le bouton Q active la quantification.</p>'+
     '<p><b>Effets.</b> FX ouvre le filtre, l’écho et la réverbération. Sur ordinateur, glisse les boutons rotatifs verticalement et double-clique pour les réinitialiser.</p>'+
     '<p><b>Enregistrement.</b> Appuie sur REC pour commencer puis à nouveau pour terminer. Sauvegarde le fichier avant de quitter la page.</p>'+

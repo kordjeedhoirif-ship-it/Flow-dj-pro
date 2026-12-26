@@ -1,4 +1,4 @@
-# Flow DJ Pro 3
+# Flow DJ Pro 3.1
 
 [Ouvrir les platines](https://kordjeedhoirif-ship-it.github.io/Flow-dj-pro/)
 
@@ -48,4 +48,4 @@ Ouvrir http://localhost:8765/ dans un navigateur. Sans compilation, le lecteur u
 
 ## Limites
 
-L'analyse ajuste une grille fixe et peut confondre le tempo et ses multiples. SYNC effectue un calage ponctuel, sans suivi du tempo variable. Le changement de vitesse modifie la hauteur. Le disque permet de parcourir la piste, sans scratch audio bidirectionnel. Le format de sortie dépend de MediaRecorder et les formats d'entrée des décodeurs du navigateur. Les deux titres sont décodés entièrement en mémoire, ce qui peut limiter les longs sets sur mobile. Aucun engagement de fonctionnement en arrière-plan sur iOS. Pas de séparation de stems, de mapping MIDI ou de préécoute casque séparée dans cette version.
+L'analyse ajuste une grille fixe et peut confondre le tempo et ses multiples. SYNC effectue un calage ponctuel, sans suivi du tempo variable. Dans le panneau BPM, Key Lock compense les variations de hauteur via AudioWorklet. La correction peut colorer le son, surtout aux grands écarts de tempo. Le disque joue de courts fragments dans les deux sens pour le scratch tactile. Le format de sortie dépend de MediaRecorder et les formats d'entrée des décodeurs du navigateur. Les deux titres sont décodés entièrement en mémoire, ce qui peut limiter les longs sets sur mobile. Aucun engagement de fonctionnement en arrière-plan sur iOS. Pas de séparation de stems, de mapping MIDI ou de préécoute casque séparée dans cette version.
