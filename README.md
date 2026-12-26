@@ -18,7 +18,9 @@ Station DJ web à deux platines pour écran tactile et ordinateur. Les extraits 
 | Disque et forme d'onde | Déplacer la tête de lecture par glissement. La bande miniature permet un accès direct. |
 | CUE | En pause, mémoriser la position. En lecture, revenir au repère en pause. |
 | Hot Cues | Poser ou rappeler huit points. Maintenir 550 ms ou utiliser Maj + clic pour effacer. En portrait, choisir Deck 1 ou Deck 2 pour afficher ses huit pads. |
-| Beat Jump et Loop | Sauter des temps ou boucler une fraction de temps jusqu'à 32 temps. |
+| FX | Écho ¼, ½ ou 1 temps, réverbération, passe-bas, passe-haut, Dub et Tout OFF. |
+| Loop | Boucles de ¼ à 32 temps. |
+| Stems | Séparer localement ou importer 4 fichiers alignés. Ligne haute pour couper et réactiver, ligne basse pour le solo. Retoucher Stems pour revenir à l’original. |
 | BPM | Modifier la grille, taper le rythme, recaler le premier temps ou ajuster le décalage. |
 | Q | Quantifier les nouveaux repères et les débuts de boucle. |
 | Mixer | Glisser les potentiomètres de haut en bas. Double-cliquer pour remettre à zéro. En portrait, sélectionner la platine puis Mixeur en bas. |
@@ -48,4 +50,4 @@ Ouvrir http://localhost:8765/ dans un navigateur. Sans compilation, le lecteur u
 
 ## Limites
 
-L'analyse ajuste une grille fixe et peut confondre le tempo et ses multiples. SYNC effectue un calage ponctuel, sans suivi du tempo variable. Dans le panneau BPM, Key Lock compense les variations de hauteur via AudioWorklet. La correction peut colorer le son, surtout aux grands écarts de tempo. Le disque joue de courts fragments dans les deux sens pour le scratch tactile. Le format de sortie dépend de MediaRecorder et les formats d'entrée des décodeurs du navigateur. Les deux titres sont décodés entièrement en mémoire, ce qui peut limiter les longs sets sur mobile. Aucun engagement de fonctionnement en arrière-plan sur iOS. Pas de séparation de stems, de mapping MIDI ou de préécoute casque séparée dans cette version.
+L'analyse ajuste une grille fixe et peut confondre le tempo et ses multiples. SYNC effectue un calage ponctuel, sans suivi du tempo variable. Dans le panneau BPM, Key Lock compense les variations de hauteur via AudioWorklet. La correction peut colorer le son, surtout aux grands écarts de tempo. Le disque joue de courts fragments dans les deux sens pour le scratch tactile. Le format de sortie dépend de MediaRecorder et les formats d'entrée des décodeurs du navigateur. Les deux titres sont décodés entièrement en mémoire, ce qui peut limiter les longs sets sur mobile. Aucun engagement de fonctionnement en arrière-plan sur iOS. La séparation locale (6 min maximum) estime voix, batterie, basse et résidu par filtrage et détection des attaques. Elle peut laisser des instruments dans la voix. Les fichiers séparés importés doivent avoir la même durée (±80 ms) et le même départ que le morceau. Ils restent en mémoire pour cette session. Pas de mapping MIDI ou de préécoute casque séparée dans cette version.

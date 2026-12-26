@@ -7,7 +7,7 @@ const $$=(s,node=document)=>Array.from(node.querySelectorAll(s));
 const mix=new Mixer(), decks=mix.decks;
 const modal=$('#modal'),body=$('#body'),toast=$('#toast');
 const letters='AB', mobile=matchMedia('(max-width:629px), (max-width:760px) and (min-height:521px)');
-const loops=[.25,.5,1,2,4,8,16,32], jumps=[-16,-8,-4,-1,1,4,8,16];
+const loops=[.25,.5,1,2,4,8,16,32];
 const demos=[
   {id:'azul',title:'Mirage Azul',artist:'Flow · Afro House',bpm:120,offset:0},
   {id:'sol',title:'Soleil Rouge',artist:'Flow · Melodic House',bpm:124,offset:0}
@@ -68,12 +68,18 @@ function refresh(d){
   d.padEls.forEach((b,j)=>{
     const i=j;
     if(i>7)return;
-    const value=d.cues[i], hot=d.mode==='hot',jump=d.mode==='jump';
+    const value=d.cues[i], hot=d.mode==='hot',stem=d.mode==='stems',fxMode=d.mode==='fxpads';
     b.dataset.index=i;
-    b.classList.toggle('set',hot?value!=null:jump||!!d.loop&&d.beats===loops[i]);
-    b.style.setProperty('--pad',hot?pads[i]:'var(--c)');
-    b.innerHTML=hot?'<span>'+(i+1)+'</span>'+(value!=null?'<small>'+timecode(value)+'</small>':''):jump?(jumps[i]>0?'+':'')+jumps[i]:loops[i];
-    b.setAttribute('aria-label',(hot?'Repère '+(i+1):jump?'Saut de '+jumps[i]+' temps':'Boucle de '+loops[i]+' temps')+' · '+d.letter);
+    b.classList.toggle('named',stem||fxMode);
+    b.style.setProperty('--pad',stem?pads[i%4]:hot||fxMode?pads[i]:'var(--c)');
+    const on=hot?value!=null:fxMode?fxOn(d,i):stem?!!d.parts&&(i<4?(d.solo<0?d.enabled[i]:d.solo===i):d.solo===i-4):!!d.loop&&d.beats===loops[i];
+    b.classList.toggle('set',on);
+    const label=stem?names[i%4]:fxMode?fx[i]:hot?i+1:loops[i];
+    const sub=stem?(i>=4?'SOLO':!d.parts?'Charger':on?'ON':'OFF'):hot&&value!=null?timecode(value):'';
+    b.innerHTML='<span>'+label+'</span>'+(sub?'<small>'+sub+'</small>':'');
+    b.title=(hot?'Repère ':stem&&i>=4?'Solo ':'')+label+' · '+d.letter;
+    b.setAttribute('aria-label',b.title);
+    b.setAttribute('aria-pressed',String(on));
   });
   dirty=true;
 }
@@ -268,6 +274,91 @@ function initDeck(d){
   }
   refresh(d);
 }
+const names=['Voix','Drums','Basse','Instru'];
+const fx=['Écho ¼','Écho ½','Écho 1','Réverb','Passe-bas','Passe-haut','Dub','Tout OFF'];
+function fxOn(d,i){
+  return i<3?!!d.echo&&d.echoTime===[.25,.5,1][i]:[d.reverb>0,d.filter<0,d.filter>0,!!d.echo&&!!d.reverb&&d.filter<0,false][i-3];
+}
+function pressFX(d,i){
+  const on=fxOn(d,i);
+  if(i<3){d.echoTime=[.25,.5,1][i];d.echo=on?0:.53}
+  if(i===3)d.reverb=on?0:.48;
+  if(i===4||i===5)d.filter=on?0:i===4?-.7:.66;
+  if(i===6&&!on){d.echoTime=.75;d.echo=.55;d.reverb=.36;d.filter=-.4}
+  if(i===7||i===6&&on)d.echo=d.reverb=d.filter=0;
+  setBand(d,'filter',d.filter);
+}
+function stemPanel(d){
+  const buf=d.buffer;
+  if(!buf)return notify('Charge un morceau.');
+  const ready=!!d.parts;
+  panel('Stems · '+d.letter,
+    '<p>Voix, batterie, basse et autres instruments. Rangée du haut pour activer ou couper, rangée du bas pour écouter en solo.</p>'+
+    (ready?'<div class="row"><button id="resumeParts">Afficher les pads</button><button id="original">Mix original</button></div>':'')+
+    '<h3>Estimation locale</h3><p>Filtrage du centre stéréo, des fréquences et des attaques. Les instruments peuvent se mélanger à la voix. Sans IA, jusqu’à 6 minutes.</p>'+
+    '<button id="estimate" '+(buf.duration>360?'disabled':'')+'>Séparer ce titre</button>'+
+    '<h3>Importer les 4 pistes séparées</h3><p>Même départ et même durée que le titre chargé. Utilise des WAV alignés.</p>'+
+    names.map(n=>'<label class="stemFile">'+n+'<input type="file" accept="audio/*"></label>').join('')+
+    '<button id="combine">Charger les pistes</button><p role="status"></p>',d);
+  const info=$('[role=status]',body);
+  const install=(parts,estimated)=>{
+    if(buf!==d.buffer)return;
+    d.parts=parts;d.estimated=estimated;d.solo=-1;d.enabled.fill(true);
+    if(d.playing)d.go(d.position(),true);
+    d.mode=parts?'stems':'hot';refresh(d);
+    if(info.isConnected)modal.close();
+  };
+  if(ready){
+    $('#resumeParts').onclick=()=>modal.close();
+    $('#original').onclick=()=>install(null,false);
+  }
+  const busy=()=>{info.textContent='Préparation…';$$('button',body).forEach(b=>b.disabled=true)};
+  const fail=msg=>{info.textContent=msg;$$('button',body).forEach(b=>b.disabled=false);d.worker?.terminate();d.worker=null};
+  $('#estimate').onclick=()=>{
+    busy();
+    try{
+      const worker=d.worker=new Worker('./stems.js',{type:'module'});
+      modal.addEventListener('close',()=>{
+        if(d.worker===worker){worker.terminate();d.worker=null}
+      },{once:true});
+      worker.onerror=()=>fail('Analyse impossible sur cet appareil.');
+      worker.onmessage=({data})=>{
+        if(buf!==d.buffer)return;
+        worker.terminate();d.worker=null;
+        try{
+          const parts=data.map(a=>{
+            const b=new AudioBuffer({length:a.length,numberOfChannels:1,sampleRate:buf.sampleRate});
+            b.copyToChannel(a,0);return b;
+          });
+          install([...parts,buf],true);
+        }catch{fail('Mémoire insuffisante. Essaie un titre plus court.')}
+      };
+      const l=buf.getChannelData(0).slice(),r=buf.getChannelData(buf.numberOfChannels-1).slice();
+      worker.postMessage([l,r,buf.sampleRate],[l.buffer,r.buffer]);
+    }catch{fail('Analyse indisponible.')}
+  };
+  $('#combine').onclick=async()=>{
+    const files=$$('input',body).map(b=>b.files[0]);
+    if(files.some(f=>!f)){info.textContent='Choisis les quatre fichiers.';return}
+    busy();
+    try{
+      const decoder=new OfflineAudioContext(2,1,buf.sampleRate),parts=[];
+      for(const file of files){
+        const b=await decoder.decodeAudioData(await file.arrayBuffer());
+        if(!info.isConnected||d.buffer!==buf)return;
+        if(Math.abs(b.duration-buf.duration)>.08)return fail('Durée incompatible · '+file.name);
+        if(b.length===buf.length)parts.push(b);
+        else{
+          const aligned=decoder.createBuffer(b.numberOfChannels,buf.length,buf.sampleRate);
+          for(let j=0;j<b.numberOfChannels;j++)aligned.copyToChannel(b.getChannelData(j).subarray(0,buf.length),j);
+          parts.push(aligned);
+        }
+      }
+      install(parts,false);
+    }catch{fail('Import impossible. Vérifie le format et la mémoire disponible.')}
+  };
+}
+
 function usePad(d,i,erase=false){
   if(!d.buffer)return notify('Charge un morceau.');
   if(d.mode==='hot'){
@@ -276,8 +367,13 @@ function usePad(d,i,erase=false){
     }else if(d.cues[i]==null)d.cues[i]=d.beatAt(d.position());
     else d.go(d.cues[i]);
     save(d);
+  }else if(d.mode==='fxpads')return pressFX(d,i);
+  else if(d.mode==='stems'){
+    if(!d.parts)return stemPanel(d);
+    if(i<4){d.solo=-1;d.enabled[i]=!d.enabled[i]}
+    else d.solo=d.solo===i-4?-1:i-4;
+    d.applyParts();
   }else if(!d.bpm)return tempoPanel(d);
-  else if(d.mode==='jump')d.go(d.position()+jumps[i]*d.period);
   else if(!d.toggleLoop(loops[i],!!d.loop&&loops[i]!==d.beats))notify('Boucle trop longue pour ce morceau.');
   refresh(d);
 }
@@ -422,7 +518,7 @@ function guide(){
     '<p><b>Ta musique.</b> Appuie sur la pochette ou glisse un fichier sur une platine en pause. La bibliothèque accepte plusieurs fichiers à la fois.</p>'+
     '<p><b>Repères.</b> Tourne le disque pour scratcher dans les deux sens. Glisse la forme d’onde pour te déplacer en silence. À l’arrêt, CUE mémorise la position. Pendant la lecture, CUE y ramène la piste en pause. Touche un pad vide pour placer un Hot Cue et maintiens-le pour l’effacer.</p>'+
     '<p><b>Tempo.</b> Appuie sur le BPM pour ajuster la grille. SYNC adapte le tempo et cale la phase si l’autre piste joue. Il faut parfois corriger le calage à l’oreille. Le bouton Q active la quantification.</p>'+
-    '<p><b>Effets.</b> FX ouvre le filtre, l’écho et la réverbération. Sur ordinateur, glisse les boutons rotatifs verticalement et double-clique pour les réinitialiser.</p>'+
+    '<p><b>Effets.</b> Touche FX dans les pads pour activer ou couper un effet. Touche Stems pour séparer ou importer les pistes, puis de nouveau pour revenir au mix original. Le bouton FX du menu ouvre le filtre, l’écho et la réverbération. Sur ordinateur, glisse les boutons rotatifs verticalement et double-clique pour les réinitialiser.</p>'+
     '<p><b>Enregistrement.</b> Appuie sur REC pour commencer puis à nouveau pour terminer. Sauvegarde le fichier avant de quitter la page.</p>'+
     '<small>Clavier · A et L pour la lecture, S et K pour les repères, espace pour lancer ou arrêter les deux pistes.</small>');
 }
@@ -473,7 +569,13 @@ async function run(action,d){
     case 'bpm':case 'pitchEdit':return tempoPanel(d);
     case 'effects':case 'loopEdit':return effects(d);
     case 'eq':return eqPanel(d);
-    case 'hot':case 'jump':case 'loops':d.mode=action;break;
+    case 'stems':{
+      const manage=d.mode==='stems'||!d.parts;
+      d.mode='stems';refresh(d);
+      if(manage&&!d.worker)stemPanel(d);
+      return;
+    }
+    case 'hot':case 'fxpads':case 'loops':d.mode=action;break;
     case 'bank':d.bank=d.bank?0:4;break;
     case 'slower':case 'faster':return setSpeed(d,d.rate+(action==='slower'?-.001:.001));
     case 'pitchReset':return setSpeed(d,1);

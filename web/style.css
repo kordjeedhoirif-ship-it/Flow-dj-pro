@@ -408,3 +408,10 @@ dialog::backdrop{background:#030408ac;backdrop-filter:blur(5px)}
  .dock button:first-child{color:var(--c)}
  .dock .icon{width:21px;height:21px}
 }
+.pads button.named{font-size:clamp(9px,1.3vw,12px);color:#e1e6ef;white-space:nowrap;padding:0}
+.pads button.named.set{color:var(--pad)}
+.stemFile{display:grid;grid-template-columns:58px minmax(0,1fr);align-items:center;margin:10px 0}
+.stemFile input{max-width:100%;font-size:12px}
+@media(max-width:629px), (max-width:760px) and (min-height:521px){
+ .pads button.named{font-size:11px}
+}

@@ -98,6 +98,11 @@ class Deck {
   load(buffer) {
     this.stop();
     this.buffer=buffer;
+    this.worker?.terminate();
+    this.worker=null;
+    this.parts=null;
+    this.enabled=[true,true,true,true];
+    this.solo=-1;
     this.wave=null;
     this.cues=Array(8).fill(null);
     this.cue=0;
@@ -182,6 +187,15 @@ class Deck {
     this.locked=!this.locked;
     if(this.playing)this.go(this.position(),true);
   }
+  partGain(i){
+    const active=k=>Number(this.solo<0?this.enabled[k]:this.solo===k);
+    // In estimate mode the fourth buffer is the original stereo master.
+    // Subtract each estimate from it to reconstruct the residual.
+    return this.estimated&&i<3?active(i)-active(3):active(i);
+  }
+  applyParts(){
+    this.voice?.channels?.forEach(({gain},i)=>smooth(gain.gain,this.partGain(i),this.now));
+  }
   scratch(from,to,elapsed){
     const c=this.mix.ctx,buf=this.buffer;
     if(!c||!buf||Math.abs(to-from)<.0002)return;
@@ -191,8 +205,12 @@ class Deck {
     if(n<8)return;
     const slice=c.createBuffer(Math.min(2,buf.numberOfChannels),n,hz);
     for(let ch=0;ch<slice.numberOfChannels;ch++){
-      const src=buf.getChannelData(ch),dst=slice.getChannelData(ch);
-      for(let i=0;i<n;i++)dst[i]=src[start+i*dir];
+      const dst=slice.getChannelData(ch);
+      (this.parts||[buf]).forEach((part,k)=>{
+        const src=part.getChannelData(Math.min(ch,part.numberOfChannels-1));
+        const value=this.parts?this.partGain(k):1;
+        for(let i=0;i<n;i++)dst[i]+=value*(src[start+i*dir]||0);
+      });
     }
     const source=c.createBufferSource(), gain=c.createGain(),t=c.currentTime;
     source.buffer=slice;source.playbackRate.value=speed;
@@ -211,11 +229,11 @@ class Deck {
   }
   stop(){
     if(!this.voice)return;
-    const {src,gate}=this.voice,t=this.now;
+    const {src,gate,channels}=this.voice,t=this.now;
     this.anchor=this.position(t);
     this.voice=null;
     gate.gain.cancelScheduledValues(t);gate.gain.setTargetAtTime(0,t,.002);
-    src.stop(t+.012);
+    if(channels)channels.forEach(x=>x.node.stop(t+.012));else src.stop(t+.012);
   }
   go(p,play=this.playing) {
     if(!this.buffer||!Number.isFinite(p))return;
@@ -225,11 +243,24 @@ class Deck {
     if(this.loop&&(this.anchor<this.loop.start||this.anchor>=this.loop.end))this.loop=null;
     if(!play||!c)return;
     const src=c.createBufferSource(),gate=c.createGain();
-    src.buffer=this.buffer;src.playbackRate.value=this.rate;
+    src.buffer=this.parts?.[0]||this.buffer;src.playbackRate.value=this.rate;
     if(this.loop){
       src.loopStart=this.loop.start;
       src.loopEnd=this.loop.end;
       src.loop=true;
+    }
+    let input=src,channels;
+    if(this.parts){
+      input=c.createGain();
+      channels=this.parts.map((part,i)=>{
+        const node=i?c.createBufferSource():src,gain=c.createGain();
+        if(i)node.buffer=part;
+        node.playbackRate.value=this.rate;
+        node.loopStart=src.loopStart;node.loopEnd=src.loopEnd;node.loop=src.loop;
+        gain.gain.value=this.partGain(i);
+        chain(node,gain,input);
+        return {node,gain};
+      });
     }
     let pitch;
     if(this.locked){
@@ -240,24 +271,26 @@ class Deck {
         pitch=c.createScriptProcessor(1024,2,2);
         pitch.onaudioprocess=e=>shift.render([0,1].map(i=>e.inputBuffer.getChannelData(i)),[0,1].map(i=>e.outputBuffer.getChannelData(i)),this.rate);
       }
-      chain(src,pitch,gate,this.bands[0]);
-    }else chain(src,gate,this.bands[0]);
-    this.voice={src,gate,pitch};
+      chain(input,pitch,gate,this.bands[0]);
+    }else chain(input,gate,this.bands[0]);
+    this.voice={src,gate,pitch,channels};
     this.since=c.currentTime;
     gate.gain.setValueAtTime(0,this.since);
     gate.gain.linearRampToValueAtTime(1,this.since+.003);
     src.onended=()=>{
-      src.disconnect();pitch?.disconnect();gate.disconnect();
+      channels?.forEach(x=>{x.node.disconnect();x.gain.disconnect()});
+      input.disconnect();pitch?.disconnect();gate.disconnect();
       if(this.voice?.src===src){this.voice=null;this.anchor=0;this.link=false;}
     };
-    src.start(this.since,this.anchor);
+    if(channels)channels.forEach(x=>x.node.start(this.since,this.anchor));else src.start(this.since,this.anchor);
   }
   speed(rate){
     const t=this.now;
     this.anchor=this.position(t);this.since=t;
     this.rate=clamp(rate,.5,2);
     this.voice?.pitch?.parameters?.get("speed").setValueAtTime(this.rate,t);
-    if(this.voice)this.voice.src.playbackRate.setValueAtTime(this.rate,t);
+    if(this.voice?.channels)this.voice.channels.forEach(x=>x.node.playbackRate.setValueAtTime(this.rate,t));
+    else if(this.voice)this.voice.src.playbackRate.setValueAtTime(this.rate,t);
     this.update();
   }
   beatAt(p,force=false){

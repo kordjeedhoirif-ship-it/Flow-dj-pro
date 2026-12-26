@@ -45,3 +45,20 @@ test('unavailable BPM, impossible loops and tracks reset safely',()=>{
   assert.equal(b.sync(),false);
   assert.equal(a.toggleLoop(1),false);
 });
+import {split} from '../web/stems.js';
+test('estimated channels recombine to original stereo and isolate independently',()=>{
+  const {a}=setup();
+  const l=Float32Array.from({length:1000},(_,i)=>Math.sin(i*.1)),r=l.slice().reverse();
+  const parts=split(l,r,44100);
+  a.estimated=true;
+  const sample=(x,j)=>[...parts.map(p=>p[j]),x[j]].reduce((v,z,k)=>v+z*a.partGain(k),0);
+  for(const x of [l,r])for(let j=0;j<x.length;j++){
+    a.solo=-1;
+    assert.equal(sample(x,j),x[j]);
+    let sum=0;
+    for(a.solo=0;a.solo<4;a.solo++)sum+=sample(x,j);
+    assert.ok(Math.abs(sum-x[j])<1e-6);
+  }
+  a.estimated=false;a.solo=-1;a.enabled[0]=false;
+  assert.deepEqual([0,1,2,3].map(k=>a.partGain(k)),[0,1,1,1]);
+});

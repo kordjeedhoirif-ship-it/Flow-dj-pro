@@ -31,6 +31,23 @@ const assert = require('node:assert/strict');
       await page.locator('[data-deck="0"]').tap();
       await A.locator('.pads button').nth(4).tap();
       assert.equal(await A.locator('.pads button.set:visible').count(),5);
+    {
+      const pads=A.locator('.pads button');
+      await tap(A,'fxpads');
+      await pads.nth(1).tap();
+      assert.equal(await pads.nth(1).getAttribute('aria-pressed'),'true');
+      await pads.nth(7).tap();
+      assert.equal(await A.locator('.pads button.set').count(),0);
+      await tap(A,'stems');
+      await page.locator('#estimate').tap();
+      await page.waitForSelector('dialog',{state:'hidden'});
+      await pads.nth(0).tap();
+      assert.equal(await pads.nth(0).getAttribute('aria-pressed'),'false');
+      await pads.nth(5).tap();
+      assert.equal(await pads.nth(5).getAttribute('aria-pressed'),'true');
+      await tap(A,'stems');
+      await page.locator('#original').tap();
+    }
       await page.setViewportSize({width:844,height:390});
       await page.waitForFunction(()=>[...document.querySelectorAll('.wave canvas')].every(canvas=>{
         if(canvas.width!==2*innerWidth)return false;
