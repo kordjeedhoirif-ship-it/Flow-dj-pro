@@ -492,3 +492,7 @@ dialog::backdrop{background:#030408ac;backdrop-filter:blur(5px)}
  #samplePanic{position:absolute;top:calc(100% + 1px);left:calc(50% + 9px);font-size:9px;min-height:24px;width:auto;height:24px;padding:2px 6px;z-index:5}
  .wave canvas{grid-row:2;align-self:stretch}
 }
+.stemWave{width:100%;height:34px;background:#0d1016;border-radius:6px;margin-top:12px}
+.stemKnobs{display:flex;gap:14px;border-bottom:1px solid #343840;padding-bottom:10px}
+.stemKnobs label{flex:1;min-width:0;font-size:12px;color:#c1cbdb}
+.stemKnobs input,#devicesOut{width:100%}

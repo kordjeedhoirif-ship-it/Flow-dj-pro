@@ -1,0 +1,80 @@
+export async function bank(id,op,value){
+  const db=await new Promise((ok,no)=>{
+    const req=indexedDB.open('flow-stems',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('tracks');
+    req.onerror=()=>no(req.error);req.onsuccess=()=>ok(req.result);
+  });
+  try{
+    return await new Promise((ok,no)=>{
+      const tx=db.transaction('tracks',op==='put'||op==='delete'?'readwrite':'readonly');
+      const s=tx.objectStore('tracks'),req=op==='put'?s.put(value,id):s[op](id);
+      tx.oncomplete=()=>ok(req.result);tx.onabort=()=>no(tx.error);
+    });
+  }finally{db.close()}
+}
+export function pack(d){
+  return {estimated:d.estimated,parts:d.parts.slice(0,d.estimated?3:4).map(b=>
+    Array.from({length:b.numberOfChannels},(_,i)=>new Blob([b.getChannelData(i)])))};
+}
+export async function unpack(data,buf){
+  const parts=[];
+  for(const channels of data.parts){
+    const part=new AudioBuffer({length:buf.length,numberOfChannels:channels.length,sampleRate:buf.sampleRate});
+    for(const [j,blob] of channels.entries()){
+      if(blob.size!==buf.length*4)throw Error('Longueur différente');
+      part.copyToChannel(new Float32Array(await blob.arrayBuffer()),j);
+    }
+    parts.push(part);
+  }
+  if(data.estimated)parts.push(buf);
+  return parts;
+}
+export function drawPart(canvas,d,k,color){
+  const part=d.parts[k],samples=Array.from({length:part.numberOfChannels},(_,i)=>part.getChannelData(i));
+  const minus=d.estimated&&k===3?d.parts.slice(0,3).map(p=>p.getChannelData(0)):null;
+  const w=canvas.width=800,h=canvas.height=64,ctx=canvas.getContext('2d');
+  ctx.fillStyle=color;
+  for(let x=0;x<w;x++){
+    let max=0;
+    const end=Math.floor((x+1)*part.length/w);
+    for(let i=Math.floor(x*part.length/w);i<end;i+=Math.max(1,Math.floor(part.length/w/200))){
+      const m=minus?minus[0][i]+minus[1][i]+minus[2][i]:0;
+      max=Math.max(max,Math.abs(samples[0][i]-m),Math.abs((samples[1]||samples[0])[i]-m));
+    }
+    const size=Math.max(1,Math.sqrt(max)*h);
+    ctx.fillRect(x,(h-size)/2,1,size);
+  }
+}
+export function routePart(ctx,source,input,d,i){
+  const gain=ctx.createGain(),filter=ctx.createBiquadFilter(),delay=ctx.createDelay(2),wet=ctx.createGain();
+  filter.type='lowpass';filter.frequency.value=ctx.sampleRate/2;
+  delay.delayTime.value=Math.min(1.95,(d.period||.5)/2/d.rate);
+  wet.gain.value=0;
+  source.connect(filter);filter.connect(gain);filter.connect(delay);delay.connect(wet);wet.connect(gain);gain.connect(input);
+  const channel={gain,filter,wet,delay};
+  adjust(channel,d,i,true);
+  return channel;
+}
+export function adjust(ch,d,i,initial=false){
+  const set=(p,v)=>{if(initial)p.value=v;else p.setTargetAtTime(v,d.now,.012)};
+  set(ch.gain.gain,d.levels[i]*Number(d.solo<0?d.enabled[i]:d.solo===i));
+  set(ch.filter.frequency,d.mix.ctx.sampleRate/2*Math.pow(.015,d.tone[i]));
+  set(ch.wet.gain,d.send[i]*.85);
+}
+export function stopCue(mix){
+  const cue=mix.cueBus;
+  if(!cue)return;
+  cue.deck.lp.disconnect(cue.gain);cue.gain.disconnect();
+  cue.audio.pause();cue.audio.srcObject=null;
+  cue.dest.stream.getTracks().forEach(t=>t.stop());mix.cueBus=null;
+}
+export async function cue(mix,deck,device){
+  stopCue(mix);
+  const audio=new Audio();
+  await mix.start();
+  await audio.setSinkId(device);
+  const dest=mix.ctx.createMediaStreamDestination(),gain=mix.ctx.createGain();
+  gain.gain.value=.35;deck.lp.connect(gain);gain.connect(dest);
+  audio.srcObject=dest.stream;mix.cueBus={audio,deck,dest,gain};
+  try{await audio.play()}catch(e){stopCue(mix);throw e}
+}

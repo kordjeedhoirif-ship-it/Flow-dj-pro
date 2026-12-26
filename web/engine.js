@@ -1,3 +1,4 @@
+import {routePart,adjust} from './studio.js';
 import {correction,localOffset} from './sync.js';
 import {Shifter} from './keylock.js';
 // The audio clock drives transport. Repainting never schedules the next loop.
@@ -102,7 +103,7 @@ class Deck {
     this.worker?.terminate();
     this.worker=null;
     this.parts=null;
-    this.levels=[1,1,1,1];
+    this.levels=[1,1,1,1];this.tone=[0,0,0,0];this.send=[0,0,0,0];
     this.enabled=[true,true,true,true];
     this.solo=-1;
     this.wave=null;
@@ -196,7 +197,7 @@ class Deck {
     return this.estimated&&i<3?active(i)-active(3):active(i);
   }
   applyParts(){
-    this.voice?.channels?.forEach(({gain},i)=>smooth(gain.gain,this.partGain(i),this.now));
+    this.voice?.channels?.forEach((ch,i)=>adjust(ch,this,i));
   }
   scratch(from,to,elapsed){
     const c=this.mix.ctx,buf=this.buffer;
@@ -255,14 +256,19 @@ class Deck {
     if(this.parts){
       input=c.createGain();
       channels=this.parts.map((part,i)=>{
-        const node=i?c.createBufferSource():src,gain=c.createGain();
+        const node=i?c.createBufferSource():src;
         if(i)node.buffer=part;
         node.playbackRate.value=this.rate;
         node.loopStart=src.loopStart;node.loopEnd=src.loopEnd;node.loop=src.loop;
-        gain.gain.value=this.partGain(i);
-        chain(node,gain,input);
-        return {node,gain};
+        const bus=c.createGain();node.connect(bus);
+        return {node,bus,...routePart(c,bus,input,this,i)};
       });
+      if(this.estimated){
+        // Subtract dry predictions before the fourth channel's effects.
+        const subtract=c.createGain();subtract.gain.value=-1;
+        for(const ch of channels.slice(0,3))ch.node.connect(subtract);
+        subtract.connect(channels[3].bus);
+      }
     }
     let pitch;
     if(this.locked){
@@ -280,7 +286,7 @@ class Deck {
     gate.gain.setValueAtTime(0,this.since);
     gate.gain.linearRampToValueAtTime(1,this.since+.003);
     src.onended=()=>{
-      channels?.forEach(x=>{x.node.disconnect();x.gain.disconnect()});
+      channels?.forEach(x=>{x.node.disconnect();x.bus.disconnect();x.gain.disconnect();x.delay.disconnect()});
       input.disconnect();pitch?.disconnect();gate.disconnect();
       if(this.voice?.src===src){this.voice=null;this.anchor=0;this.link=false;}
     };

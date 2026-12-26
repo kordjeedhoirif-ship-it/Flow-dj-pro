@@ -1,3 +1,4 @@
+import {bank,pack,unpack,drawPart,cue,stopCue} from './studio.js';
 import {readTags,phase} from './tags.js';
 import {stemWav} from './export.js';
 import { Mixer, clamp } from './engine.js';
@@ -359,7 +360,8 @@ function stemPanel(d){
   const ready=!!d.parts;
   panel('Stems · '+d.letter,
     '<p>Voix, batterie, basse et autres instruments. Rangée du haut pour activer ou couper, rangée du bas pour écouter en solo.</p>'+
-    (ready?'<h3>Volumes des stems</h3>'+names.map((name,i)=>'<label class="sliderRow"><span>'+name+'</span><input type="range" min="0" max="100" data-level="'+i+'" value="'+Math.round(d.levels[i]*100)+'"><output>'+Math.round(d.levels[i]*100)+'%</output></label>').join('')+
+    '<div class="row"><button id="recover" hidden>Restaurer les stems</button><button id="forget" hidden>Oublier la copie</button></div>'+
+    (ready?'<div class="row"><button id="storeParts">Sauvegarder sur cet appareil</button></div><h3>Mixage par piste</h3>'+names.map((name,i)=>'<canvas class="stemWave" data-part="'+i+'" aria-label="'+name+'"></canvas><label class="sliderRow"><span>'+name+'</span><input type="range" min="0" max="100" data-level="'+i+'" value="'+Math.round(d.levels[i]*100)+'"><output>'+Math.round(d.levels[i]*100)+'%</output></label><div class="stemKnobs">'+['tone','send'].map((k,j)=>'<label>'+(j?'Écho':'Filtre')+'<input type="range" min="0" max="100" value="'+Math.round(d[k][i]*100)+'" data-stemfx="'+k+'" data-part="'+i+'"></label>').join('')+'</div>').join('')+
     '<div class="row"><button id="resetParts">Réinitialiser</button><button id="resumeParts">Afficher les pads</button><button id="original">Mix original</button></div><h3>Exporter une piste WAV</h3><small>Audio brut avant réglage du volume et des effets.</small><div class="row">'+names.map((n,i)=>'<button data-wav="'+i+'">'+n+'</button>').join('')+'</div>':'')+
     '<h3>Stems IA · expérimental</h3><p>Le modèle local estime quatre pistes à partir du spectre stéréo. Les voix et les instruments peuvent se mélanger. Six minutes maximum.</p>'+
     '<button id="neural" class="primary" '+(buf.duration>360?'disabled':'')+'>Séparer avec IA</button><p id="progress" aria-live="polite"></p>'+
@@ -371,17 +373,46 @@ function stemPanel(d){
   const info=$('[role=status]',body);
   const install=(parts,estimated)=>{
     if(buf!==d.buffer)return;
-    d.parts=parts;d.estimated=estimated;d.solo=-1;d.enabled.fill(true);d.levels.fill(1);
+    d.parts=parts;d.estimated=estimated;d.solo=-1;d.enabled.fill(true);d.levels.fill(1);d.tone.fill(0);d.send.fill(0);
     if(d.playing)d.go(d.position(),true);
     d.mode=parts?'stems':'hot';refresh(d);
     if(info.isConnected)modal.close();
   };
+  const id=d.item.id,restoreButton=$('#recover'),forget=$('#forget');
+  function stored(on){restoreButton.hidden=forget.hidden=!on}
+  bank(id,'count').then(stored).catch(()=>{});
+  forget.onclick=async()=>{
+    if(!confirm('Supprimer la copie locale des stems de ce titre ?'))return;
+    try{await bank(id,'delete');stored(false)}catch{notify('Suppression impossible')}
+  };
+  restoreButton.onclick=async()=>{
+    busy();
+    try{
+      const data=await bank(id,'get'),parts=await unpack(data,buf);
+      if(info.isConnected&&modal.open)install(parts,data.estimated);
+    }catch{fail('Copie indisponible sur cet appareil.')}
+  };
   if(ready){
+    $('#storeParts').onclick=async e=>{
+      const button=e.currentTarget;
+      if(!forget.hidden&&!confirm('Remplacer la copie locale des stems ?'))return;
+      button.disabled=true;
+      try{await bank(id,'put',pack(d));stored(true);button.textContent='Sauvegarde terminée'}
+      catch{notify('Stockage indisponible ou espace insuffisant.')}
+      finally{button.disabled=false}
+    };
+    for(const [i,canvas] of $$('.stemWave',body).entries()){
+      drawPart(canvas,d,i,pads[i]);
+      canvas.onclick=e=>{d.go(d.duration*e.offsetX/canvas.clientWidth);refresh(d)};
+    }
+    for(const f of $$('[data-stemfx]',body))f.oninput=()=>{
+      d[f.dataset.stemfx][+f.dataset.part]=f.value/100;d.applyParts();
+    };
     for(const input of $$('[data-level]',body))input.oninput=()=>{
       d.levels[+input.dataset.level]=input.value/100;
       input.nextElementSibling.textContent=input.value+'%';d.applyParts();
     };
-    $('#resetParts').onclick=()=>{d.levels.fill(1);d.enabled.fill(true);d.solo=-1;d.applyParts();refresh(d);stemPanel(d)};
+    $('#resetParts').onclick=()=>{d.levels.fill(1);d.tone.fill(0);d.send.fill(0);d.enabled.fill(true);d.solo=-1;d.applyParts();refresh(d);stemPanel(d)};
     for(const b of $$('[data-wav]',body))b.onclick=()=>{
       try{
         const i=+b.dataset.wav,a=document.createElement('a');
@@ -727,7 +758,8 @@ function prefs(){
     '<div class="row"><button id="rgb">Ondes RGB</button><button id="smart">Smart Sync</button></div>'+
     '<div class="row"><button id="midi">Contrôleur MIDI</button><button id="live">Mode Live</button></div>'+
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
-    '<p>Flow DJ Pro · 5.0.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<div class="row"><button id="headphones">Préécoute casque</button></div>'+
+    '<p>Flow DJ Pro · 5.1.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#center').onclick=()=>{const el=$('[data-control=cross]');el.value=.5;param(el);notify('Crossfader centré')};
   $('#grid').classList.toggle('selected',grid);$('#remain').classList.toggle('selected',remaining);
@@ -736,6 +768,32 @@ function prefs(){
   $('#guide').onclick=guide;
   bindSmart();
   $('#midi').onclick=openMidi;
+  $('#headphones').onclick=async()=>{
+    panel('Préécoute casque','<p>Choisis une sortie distincte du master. Lance la platine à écouter et place le crossfader du côté opposé. La préécoute est prise avant le volume de voie.</p><select id="devicesOut" aria-label="Sortie casque"></select><div class="row"><button id="listenA">Écouter A</button><button id="listenB">Écouter B</button><button id="stopListen">Arrêter</button></div><small id="cueState"></small>');
+    const sel=$('#devicesOut'),status=$('#cueState');
+    $('#stopListen').onclick=()=>{stopCue(mix);status.textContent='Préécoute arrêtée'};
+    if(mix.cueBus)status.textContent='Écoute · '+mix.cueBus.deck.letter;
+    const buttons=[$('#listenA'),$('#listenB')];
+    buttons.forEach(b=>b.disabled=true);
+    try{
+      if(!HTMLMediaElement.prototype.setSinkId)throw Error();
+      const media=navigator.mediaDevices;
+      const outputs=(await media.enumerateDevices()).filter(x=>x.kind==='audiooutput'&&x.deviceId&&x.deviceId!=='default');
+      for(const device of outputs)sel.add(new Option(device.label||'Sortie '+(sel.length+1),device.deviceId));
+      if(media.selectAudioOutput)sel.add(new Option('Choisir une autre sortie…','choose'));
+      if(!sel.length)throw Error();
+      buttons.forEach((b,i)=>{
+        b.disabled=false;
+        b.onclick=async()=>{
+          try{
+            const device=sel.value==='choose'?(await media.selectAudioOutput()).deviceId:sel.value;
+            if(!device||device==='default')throw Error();
+            await cue(mix,decks[i],device);status.textContent='Écoute · '+letters[i];
+          }catch{status.textContent='Sortie casque indisponible.'}
+        };
+      });
+    }catch{status.textContent='Aucune sortie distincte accessible dans ce navigateur.'}
+  };
   $('#live').disabled=!wide.matches;
   $('#live').classList.toggle('selected',live&&wide.matches);
   $('#live').onclick=()=>{toggleLive();modal.close()};
@@ -857,7 +915,7 @@ document.addEventListener('keydown',async e=>{
 });
 function size(){
   for(const el of $$('input.vertical'))el.style.setProperty('--width',el.parentElement.clientHeight+'px');
-  $$('canvas').forEach(resize);
+  $$('#board canvas').forEach(resize);
   decks.forEach(refresh);
   // Resizing clears canvas pixels. Paint within the same resize callback
   // so WebKit never presents a blank waveform during orientation changes.

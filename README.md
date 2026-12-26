@@ -1,6 +1,8 @@
-# Flow DJ Pro 5.0.0
+# Flow DJ Pro 5.1.0
 
 [Ouvrir les platines](https://kordjeedhoirif-ship-it.github.io/Flow-dj-pro/)
+ 
+Après séparation, retouche Stems pour parcourir les quatre formes d’onde, doser le filtre et l’écho par piste ou conserver une copie locale des pistes brutes dans IndexedDB. Pour restaurer, recharge le même fichier dans le même navigateur et ouvre Stems. Les réglages de mixage ne sont pas sauvegardés. La copie dépend du quota du navigateur.
 Les MP3 avec tags TBPM et TKEY (ID3v2.3 et 2.4 courants) utilisent ces indications après les corrections manuelles et avant la détection audio. Une seconde analyse rythmique recherche les répétitions si la première échoue. Après séparation, touche à nouveau Stems pour ajuster les volumes ou exporter chaque piste brute en WAV 16 bits.
 
 
@@ -62,7 +64,7 @@ Ouvrir http://localhost:8765/ dans un navigateur. Sans compilation, le lecteur u
 
 ## Limites
 
-L'analyse ajuste une grille fixe et peut confondre le tempo et ses multiples. Le calage simple utilise une grille fixe. Smart Sync en estime les décalages locaux en observant les attaques proches des temps. Les grands changements de tempo, les passages sans rythme, les platines en arrière-plan et les boucles fractionnaires limitent sa précision. Dans le panneau BPM, Key Lock compense les variations de hauteur via AudioWorklet. La correction peut colorer le son, surtout aux grands écarts de tempo. Le disque joue de courts fragments dans les deux sens pour le scratch tactile. Le format de sortie dépend de MediaRecorder et les formats d'entrée des décodeurs du navigateur. Les deux titres sont décodés entièrement en mémoire, ce qui peut limiter les longs sets sur mobile. Aucun engagement de fonctionnement en arrière-plan sur iOS. La séparation locale (6 min maximum) estime voix, batterie, basse et résidu par filtrage et détection des attaques. Elle peut laisser des instruments dans la voix. Les fichiers séparés importés doivent avoir la même durée (±80 ms) et le même départ que le morceau. Ils restent en mémoire pour cette session. La préécoute casque séparée reste à développer.
+L'analyse ajuste une grille fixe et peut confondre le tempo et ses multiples. Le calage simple utilise une grille fixe. Smart Sync en estime les décalages locaux en observant les attaques proches des temps. Les grands changements de tempo, les passages sans rythme, les platines en arrière-plan et les boucles fractionnaires limitent sa précision. Dans le panneau BPM, Key Lock compense les variations de hauteur via AudioWorklet. La correction peut colorer le son, surtout aux grands écarts de tempo. Le disque joue de courts fragments dans les deux sens pour le scratch tactile. Le format de sortie dépend de MediaRecorder et les formats d'entrée des décodeurs du navigateur. Les deux titres sont décodés entièrement en mémoire, ce qui peut limiter les longs sets sur mobile. Aucun engagement de fonctionnement en arrière-plan sur iOS. La séparation locale (6 min maximum) estime voix, batterie, basse et résidu par filtrage et détection des attaques. Elle peut laisser des instruments dans la voix. Les fichiers séparés importés doivent avoir la même durée (±80 ms) et le même départ que le morceau. Ils restent en mémoire pour cette session. La préécoute casque dans Réglages nécessite une deuxième sortie audio accessible au navigateur. Vérifier le routage avant un set.
 
 ## Stems IA expérimentaux
 
