@@ -1,0 +1,82 @@
+// Both the overview and the stacked view use the actual sample peaks.
+export const pads=['#49caff','#b399ff','#ff7b99','#ffc65a','#68ebbd','#ff985b','#89a3ff','#d7ec6a'];
+export const timecode=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':');
+export const span=(canvas,zoom)=>Math.min(14,Math.max(4,canvas.clientWidth/126))/zoom;
+const styles=[
+  ['#18569c','#218ce0','#22bdff','#91eaff','#e9fdff'],
+  ['#a5312a','#e44a2e','#ff7948','#ffb46f','#fff2bc']
+];
+export function resize(c) {
+  const scale=Math.min(2,window.devicePixelRatio||1);
+  c.width=Math.floor(c.clientWidth*scale); c.height=Math.floor(c.clientHeight*scale);
+  c.getContext('2d').setTransform(scale,0,0,scale,0,0);
+}
+export function paint(canvas,d,p,zoom,grid,overview=false) {
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!w||!h)return;
+  const g=canvas.getContext('2d'),colors=styles[d.i];
+  g.clearRect(0,0,w,h);
+  const mid=Math.round(h*.5),dur=d.duration,range=overview?dur:span(canvas,zoom)*d.rate;
+  const start=overview?0:p-range/2,px=w/range,X=t=>(t-start)*px;
+  g.fillStyle=colors[0]+'44';g.fillRect(0,mid,w,1);
+  if(!dur)return;
+  if(!overview){
+    g.fillStyle=colors[0]+'12';g.fillRect(X(0),0,dur*px,h);
+    if(grid&&d.period){
+      const step=d.period;
+      g.font='10px monospace';
+      for(let j=Math.ceil((start-d.offset)/step);j*step+d.offset<start+range;j++){
+        const t=d.offset+j*step;
+        if(t<0||t>dur)continue;
+        const x=Math.round(X(t));
+        g.fillStyle=j%4?'#b7caff25':'#eef4ff64';g.fillRect(x,0,1,h);
+        if(!(j%4)){
+          g.fillStyle='#babfcc';g.fillText(String(j/4+1),x+4,11);
+          g.fillRect(x,0,2,7);
+        }
+      }
+    }
+  }
+  if(d.loop){
+    const l=X(d.loop.start),r=X(d.loop.end);
+    g.fillStyle='#d3fa572b';g.fillRect(l,0,r-l,h);
+    g.fillStyle='#c9fd60';g.fillRect(l,0,2,h);g.fillRect(r,0,2,h);
+  }
+  if(d.wave){
+    const {peaks,low,high}=d.wave,scale=peaks.length/dur,dx=overview?1:Math.max(1,w/1450);
+    for(let x=0;x<w;x+=dx){
+      const t=start+x/px;
+      if(t<0||t>=dur)continue;
+      const a=Math.floor(t*scale),b=Math.min(peaks.length,Math.max(a+1,Math.floor((t+dx/px)*scale)));
+      let v=0,lo=0,hi=0;
+      for(let j=a;j<b;j++){
+        v=Math.max(v,peaks[j]);lo=Math.max(lo,low[j]);hi=Math.max(hi,high[j]);
+      }
+      const top=Math.max(0,Math.min(.99,v*1.12))*(mid-1);
+      const xx=Math.floor(x),width=Math.ceil(dx);
+      if(overview){
+        g.fillStyle=x<p*px?colors[3]:colors[1];
+        g.fillRect(xx,mid-top,width,top*2);
+      }else{
+        const bass=Math.min(top,lo*h*.55),shine=Math.min(top,hi*h*1.45);
+        g.fillStyle=colors[1];g.fillRect(xx,mid-top,width,2*top);
+        g.fillStyle=colors[2];g.fillRect(xx,mid-top*.77,width,1.54*top);
+        g.fillStyle=colors[0];g.fillRect(xx,mid-bass,width,2*bass);
+        g.fillStyle=colors[3];g.fillRect(xx,mid-shine,width,2*shine);
+        if(hi>.12){g.fillStyle=colors[4];g.fillRect(xx,mid-top,width,Math.min(top,2+hi*12))}
+      }
+    }
+  }
+  d.cues.forEach((v,j)=>{
+    if(v==null)return;
+    const x=Math.round(X(v));
+    g.fillStyle=pads[j];g.fillRect(x,0,1.5,h);
+    if(!overview){
+      g.fillRect(x,0,14,13);g.fillStyle='#10131b';g.font='bold 10px sans-serif';g.fillText(String(j+1),x+4,10);
+    }else g.fillRect(x,0,4,4);
+  });
+  if(overview){
+    g.fillStyle='#fff';g.fillRect(X(p),0,2,h);
+    if(d.cue){g.fillStyle='#ffd16a';g.fillRect(X(d.cue),0,2,h)}
+  }
+}

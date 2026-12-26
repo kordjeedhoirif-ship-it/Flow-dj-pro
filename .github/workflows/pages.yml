@@ -13,9 +13,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/*.mjs
       - run: cargo test
       - run: cargo install wasm-pack --locked
       - run: wasm-pack build --release --target web --out-dir web/pkg
+      - name: Verify the two decks in Chrome
+        run: |
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory web &
+          trap 'kill $!' EXIT
+          REQUIRE_RUST=1 node tests/browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flow-check
+          path: |
+            screens/
+            web/pkg/*.wasm
+            web/pkg/*.js
+          retention-days: 5
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
