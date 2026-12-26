@@ -47,6 +47,7 @@ function restore(item){
 }
 function refresh(d){
   const {root,head}=d;
+  $('.wave.'+d.letter+' .waveTitle').textContent=d.item?.title||'Choisir un titre';
   $('.name strong',head).textContent=d.item?.title||'Charger un titre';
   $('.artist',head).textContent=d.loading?'Décodage…':d.analyzing?'Analyse…':d.item?.artist||'Fichier local';
   $('.bpm strong',head).textContent=d.bpm?(d.rate*d.bpm).toFixed(1):'—';
@@ -65,7 +66,7 @@ function refresh(d){
   $('.modes select',root).value=d.mode;
   $('.bank',root).textContent=d.bank?'5–8':'1–4';
   d.padEls.forEach((b,j)=>{
-    const i=mobile.matches?j+d.bank:j;
+    const i=j;
     if(i>7)return;
     const value=d.cues[i], hot=d.mode==='hot',jump=d.mode==='jump';
     b.dataset.index=i;
@@ -553,7 +554,38 @@ function render(){
   draw();
   requestAnimationFrame(render);
 }
+let selected=0;
+function selectDeck(i){
+  selected=i;
+  decks.forEach((d,j)=>d.root.classList.toggle('focus',j===i));
+  $$('.padbar [data-deck]').forEach((b,j)=>b.classList.toggle('selected',j===i));
+  $('.dock').className='dock '+letters[i];
+  $('.padbar').className='padbar '+letters[i];
+}
+const bar=document.createElement('div');
+bar.className='padbar';
+bar.innerHTML='<strong>PADS</strong><button data-deck="0">DECK 1</button><button data-deck="1">DECK 2</button><button aria-label="Effacer un repère" id="erase">'+icon('trash')+'</button>';
+$('.console').append(bar);
+bar.querySelectorAll('[data-deck]').forEach(b=>b.onclick=()=>selectDeck(+b.dataset.deck));
+$('#erase').onclick=()=>{
+  const d=decks[selected];
+  panel('Effacer un Hot Cue · '+(selected+1),'<div class="row">'+d.cues.map((t,i)=>'<button '+(t==null?'disabled':'')+' data-index="'+i+'">'+(i+1)+'</button>').join('')+'</div>',d);
+  $$('button',body).forEach(b=>b.onclick=()=>{d.mode='hot';usePad(d,+b.dataset.index,true);modal.close()});
+};
+const dock=document.createElement('div');
+dock.className='dock';
+dock.innerHTML=['Pads','Mixeur','Tempo','FX','Musique'].map((t,i)=>'<button>'+icon(['grid','mixer','tempo','fx','music'][i])+t+'</button>').join('');
+$('#board').append(dock);
+$$('button',dock).forEach((b,i)=>b.onclick=()=>[d=>{d.mode='hot';refresh(d)},eqPanel,tempoPanel,effects,showLibrary][i](decks[selected]));
+for(const d of decks){
+  const w=$('.wave.'+letters[d.i]);
+  $('b',w).textContent=d.i+1;
+  w.insertAdjacentHTML('afterbegin','<span class="waveTitle"></span>');
+}
+$('.actions').insertAdjacentHTML('afterbegin','<button class="quickAdd" aria-label="Ajouter un morceau">'+icon('plus')+'</button>');
+$('.quickAdd').onclick=()=>run('load',decks[selected]);
 decks.forEach(initDeck);
+selectDeck(0);
 if(!document.fullscreenEnabled)$('.expand').hidden=true;
 new ResizeObserver(size).observe($('#board'));
 mobile.addEventListener('change',size);

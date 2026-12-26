@@ -27,9 +27,10 @@ const assert = require('node:assert/strict');
       await page.locator('#enableLoop').tap();
       await tap(page,'close');
       assert.equal(await A.locator('[data-action=loopEdit]').getAttribute('aria-pressed'),'true');
-      await tap(A,'bank');
-      await tap(A,'pad');
-      assert.equal(await A.locator('.pads button.set:visible').count(),1);
+      await page.locator('[data-deck="1"]').tap();
+      await page.locator('[data-deck="0"]').tap();
+      await A.locator('.pads button').nth(4).tap();
+      assert.equal(await A.locator('.pads button.set:visible').count(),5);
       await page.setViewportSize({width:844,height:390});
       await page.waitForFunction(()=>[...document.querySelectorAll('.wave canvas')].every(canvas=>{
         if(canvas.width!==2*innerWidth)return false;

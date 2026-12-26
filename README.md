@@ -17,11 +17,11 @@ Station DJ web à deux platines pour écran tactile et ordinateur. Les extraits 
 | --- | --- |
 | Disque et forme d'onde | Déplacer la tête de lecture par glissement. La bande miniature permet un accès direct. |
 | CUE | En pause, mémoriser la position. En lecture, revenir au repère en pause. |
-| Hot Cues | Poser ou rappeler huit points. Maintenir 550 ms ou utiliser Maj + clic pour effacer. En portrait, le bouton de banque alterne entre 1–4 et 5–8. |
+| Hot Cues | Poser ou rappeler huit points. Maintenir 550 ms ou utiliser Maj + clic pour effacer. En portrait, choisir Deck 1 ou Deck 2 pour afficher ses huit pads. |
 | Beat Jump et Loop | Sauter des temps ou boucler une fraction de temps jusqu'à 32 temps. |
 | BPM | Modifier la grille, taper le rythme, recaler le premier temps ou ajuster le décalage. |
 | Q | Quantifier les nouveaux repères et les débuts de boucle. |
-| Mixer | Glisser les potentiomètres de haut en bas. Double-cliquer pour remettre à zéro. En portrait, utiliser le bouton sous le disque. |
+| Mixer | Glisser les potentiomètres de haut en bas. Double-cliquer pour remettre à zéro. En portrait, sélectionner la platine puis Mixeur en bas. |
 | Clavier | A / L pour les lectures, S / K pour CUE, espace pour le transport commun. |
 
 Dans Safari sur iPhone, ouvrir l'adresse HTTPS, puis utiliser **Partager → Sur l'écran d'accueil**. Après le premier chargement complet et l'installation du cache, l'interface et les démos sont utilisables hors connexion. Les imports et les mix enregistrés restent en mémoire pendant la session. Les repères et corrections manuelles sont conservés dans le stockage local du navigateur si disponible. Réimporter le même fichier pour les retrouver.

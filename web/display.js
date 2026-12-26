@@ -43,17 +43,24 @@ export function paint(canvas,d,p,zoom,grid,overview=false) {
     g.fillStyle='#c9fd60';g.fillRect(l,0,2,h);g.fillRect(r,0,2,h);
   }
   if(d.wave){
-    const {peaks,low,high}=d.wave,scale=peaks.length/dur,dx=overview?1:Math.max(1,w/1450);
+    const {peaks,low,high}=d.wave,scale=peaks.length/dur,dx=canvas.width>=2*w&&w<=720?.5:1;
+    const stride=dx*scale/px;
     for(let x=0;x<w;x+=dx){
       const t=start+x/px;
       if(t<0||t>=dur)continue;
-      const a=Math.floor(t*scale),b=Math.min(peaks.length,Math.max(a+1,Math.floor((t+dx/px)*scale)));
+      const a=Math.floor(t*scale),b=Math.min(peaks.length,Math.max(a+1,Math.ceil((t+dx/px)*scale)));
       let v=0,lo=0,hi=0;
       for(let j=a;j<b;j++){
         v=Math.max(v,peaks[j]);lo=Math.max(lo,low[j]);hi=Math.max(hi,high[j]);
       }
+      if(stride<1){
+        const k=Math.min(a+1,peaks.length-1),f=t*scale-a;
+        v=peaks[a]+f*(peaks[k]-peaks[a]);
+        lo=low[a]+f*(low[k]-low[a]);
+        hi=high[a]+f*(high[k]-high[a]);
+      }
       const top=Math.max(0,Math.min(.99,v*1.12))*(mid-1);
-      const xx=Math.floor(x),width=Math.ceil(dx);
+      const xx=x,width=dx;
       if(overview){
         g.fillStyle=x<p*px?colors[3]:colors[1];
         g.fillRect(xx,mid-top,width,top*2);
@@ -63,7 +70,23 @@ export function paint(canvas,d,p,zoom,grid,overview=false) {
         g.fillStyle=colors[2];g.fillRect(xx,mid-top*.77,width,1.54*top);
         g.fillStyle=colors[0];g.fillRect(xx,mid-bass,width,2*bass);
         g.fillStyle=colors[3];g.fillRect(xx,mid-shine,width,2*shine);
-        if(hi>.12){g.fillStyle=colors[4];g.fillRect(xx,mid-top,width,Math.min(top,2+hi*12))}
+        const attack=Math.max(hi,v-peaks[Math.max(0,a-1)]);
+        if(attack>.14){
+          const tip=Math.min(top,1+attack*9);
+          g.fillStyle=colors[4];g.fillRect(xx,mid-top,width,tip);g.fillRect(xx,mid+top-tip,width,tip);
+        }
+      }
+    }
+  }
+  if(!overview){
+    g.fillStyle='#03071342';g.fillRect(0,0,w/2,h);
+    if(grid&&d.period){
+      for(let j=Math.ceil((start-d.offset)/d.period);j*d.period+d.offset<start+range;j++){
+        const t=d.offset+j*d.period;
+        if(t<0||t>dur)continue;
+        const x=Math.round(X(t)),major=j%4===0;
+        g.fillStyle=major?'#ffffff':'#ffffff98';
+        g.fillRect(x,h-(major?9:5),major?2:1,major?9:5);
       }
     }
   }
