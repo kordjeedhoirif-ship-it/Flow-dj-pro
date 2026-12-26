@@ -501,9 +501,11 @@ function size(){
   for(const el of $$('input.vertical'))el.style.setProperty('--width',el.parentElement.clientHeight+'px');
   $$('canvas').forEach(resize);
   decks.forEach(refresh);
-  dirty=true;
+  // Resizing clears canvas pixels. Paint within the same resize callback
+  // so WebKit never presents a blank waveform during orientation changes.
+  draw();
 }
-function render(){
+function draw(){
   for(const d of decks){
     const changed=d.wasPlaying!==d.playing;
     if(changed){
@@ -525,6 +527,9 @@ function render(){
   }
   dirty=false;
   if(rec)$('.record time').textContent=timecode((performance.now()-recStart)/1000);
+}
+function render(){
+  draw();
   requestAnimationFrame(render);
 }
 decks.forEach(initDeck);

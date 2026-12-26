@@ -31,6 +31,16 @@ const assert = require('node:assert/strict');
       await tap(A,'pad');
       assert.equal(await A.locator('.pads button.set:visible').count(),1);
       await page.setViewportSize({width:844,height:390});
+      await page.waitForFunction(()=>[...document.querySelectorAll('.wave canvas')].every(canvas=>{
+        if(canvas.width!==2*innerWidth)return false;
+        // Look for colored waveform ink off the center line. Neither the
+        // grid nor the near-black canvas background can pass this test.
+        const pixels=canvas.getContext('2d').getImageData(0,Math.floor(canvas.height*.4),canvas.width,1).data;
+        let signal=0;
+        for(let x=0;x<pixels.length;x+=4)if(Math.abs(pixels[x]-pixels[x+2])>70)signal++;
+        return signal>canvas.width*.05;
+      }));
+      console.log('Both waveforms visible after rotation');
       await page.screenshot({path:'screens/touch-landscape.png',scale:'css'});
       assert.deepEqual(errors,[]);
       console.log('WebKit touch test passed');
