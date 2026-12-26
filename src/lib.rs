@@ -33,7 +33,7 @@ pub fn analyze_bands(frames: &[f32], state: &mut [f32]) -> Vec<f32> {
     if state.len() != 5 {
         return vec![];
     }
-    let mut out = Vec::with_capacity(frames.len() / STRIDE * 4);
+    let mut out = Vec::with_capacity(frames.len() / STRIDE * 5);
     let alpha = 1.0 - (-std::f32::consts::TAU * 180.0 / (FPS * BLOCKS) as f32).exp();
     for frame in frames.chunks_exact(STRIDE) {
         let mut low_power = 0.0;
@@ -52,7 +52,9 @@ pub fn analyze_bands(frames: &[f32], state: &mut [f32]) -> Vec<f32> {
         let flux = (energy - state[2] * 1.06).max(0.0)
             + 1.5 * (bass - state[3] * 1.08).max(0.0)
             + 0.4 * (treble - state[4] * 1.06).max(0.0);
-        out.extend_from_slice(&[frame[0].min(1.0), bass.min(1.0), treble.min(1.0), flux]);
+        // Remaining power below the decimated Nyquist limit, excluding bass.
+        let middle = ((power - low_power).max(0.0) / BLOCKS as f32).sqrt();
+        out.extend_from_slice(&[frame[0].min(1.0), bass.min(1.0), treble.min(1.0), flux, middle.min(1.0)]);
         state[2..].copy_from_slice(&[energy, bass, treble]);
     }
     out
@@ -260,8 +262,8 @@ mod tests {
         let mut split = analyze_bands(&input[..STRIDE], &mut state);
         split.extend(analyze_bands(&input[STRIDE..], &mut state));
         assert_eq!(complete, split);
-        assert!(complete[5] > 0.7 && complete[6] == 0.0);
-        assert!((complete[10] - 0.6).abs() < 1e-5);
+        assert!(complete[6] > 0.7 && complete[7] == 0.0);
+        assert!((complete[12] - 0.6).abs() < 1e-5);
     }
 
     #[test]

@@ -119,7 +119,10 @@ const fs = require('node:fs/promises');
     await qa('[data-capture="2"]').click();await act(A,'pad');
     await page.waitForSelector('.pads button.sounding');
     await page.screenshot({path:'screens/sample-390.png'});
-    await act(A,'pad');assert.equal(await qa('.pads button.sounding').count(),0);
+    await qa('#samplePanic').click();assert.equal(await qa('.pads button.sounding').count(),0);
+    await qa('.dock button').nth(2).click();await qa('#smart').click();
+    assert.equal(await qa('#smart').getAttribute('aria-pressed'),'true');
+    await act(page,'close');
     await act(A,'hot');
     await act(A,'pad');assert.ok(await A.locator('.pads button.set').count());
     {

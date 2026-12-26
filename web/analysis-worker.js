@@ -4,9 +4,9 @@ const FPS = 125, BLOCKS = 32, STRIDE = 2 + 2 * BLOCKS;
 const ALPHA = 1 - Math.exp(-2 * Math.PI * 180 / (FPS * BLOCKS));
 
 function bands(input, state) {
-  const out = new Float32Array(input.length / STRIDE * 4);
+  const out = new Float32Array(input.length / STRIDE * 5);
   let [l, r, prevEnergy, prevBass, prevTreble] = state;
-  for (let i = 0, j = 0; i < input.length; i += STRIDE, j += 4) {
+  for (let i = 0, j = 0; i < input.length; i += STRIDE, j += 5) {
     let lowPower = 0, power = 0;
     for (let k = i + 2; k < i + STRIDE; k += 2) {
       const a = input[k], b = input[k + 1];
@@ -25,6 +25,7 @@ function bands(input, state) {
     out[j + 3] = Math.max(0, energy - prevEnergy * 1.06)
       + 1.5 * Math.max(0, bass - prevBass * 1.08)
       + 0.4 * Math.max(0, treble - prevTreble * 1.06);
+    out[j+4]=Math.min(1,Math.sqrt(Math.max(0,power-lowPower)/BLOCKS));
     prevEnergy = energy;
     prevBass = bass;
     prevTreble = treble;

@@ -41,19 +41,20 @@ async function scan(buffer, process) {
   const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left;
   const n = Math.ceil(left.length * FPS / rate);
   const peaks = new Float32Array(n), low = new Float32Array(n), high = new Float32Array(n);
-  const onsets = new Float32Array(n);
+  const onsets = new Float32Array(n), middle = new Float32Array(n);
   for (let i = 0; i < n; i += CHUNK) {
     const size = Math.min(n - i, CHUNK);
     const rows = await process('bands', reduce(left, right, rate, i, size));
     for (let j = 0; j < size; j++) {
-      peaks[i + j] = rows[4 * j];
-      low[i + j] = rows[4 * j + 1];
-      high[i + j] = rows[4 * j + 2];
-      onsets[i + j] = rows[4 * j + 3];
+      peaks[i + j] = rows[5 * j];
+      low[i + j] = rows[5 * j + 1];
+      high[i + j] = rows[5 * j + 2];
+      onsets[i + j] = rows[5 * j + 3];
+      middle[i+j] = rows[5*j+4];
     }
   }
   const { bpm, offset, key, engine } = await process('tempo', onsets.slice());
-  return { bpm, offset, key, onsets, peaks, low, high, engine };
+  return { bpm, offset, key, onsets, peaks, low, middle, high, engine };
 }
 
 export async function analyze(buffer) {

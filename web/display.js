@@ -15,14 +15,16 @@ export function resize(c) {
 // number of canvas styles bounded without drawing an artificial spectrum.
 const palette=Array.from({length:256},(_,j)=>{
   const bass=(j>>4)/15,high=(j&15)/15,mid=Math.max(0,1-bass-high);
-  const a=255*bass+46*mid+172*high,b=73*bass+230*mid+111*high,c=100*bass+200*mid+255*high;
+  const a=255*bass+18*mid+144*high,b=82*bass+232*mid+85*high,c=78*bass+192*mid+255*high;
   const scale=245/Math.max(a,b,c,1);
   return 'rgb('+[a,b,c].map(v=>Math.round(v*scale)).join(',')+')';
 });
-export function bandColor(peak,lo,hi){
-  const mid=Math.max(0,peak*.88-Math.hypot(lo,hi));
-  const sum=lo+hi*1.9+mid+.000001;
-  return palette[16*Math.round(15*lo/sum)+Math.round(15*hi*1.9/sum)];
+export function bandColor(middle,lo,hi){
+  // Compress relative gain disparities between sources, then emphasize the
+  // dominant band. Keep the top of the spectrum visible on bass-heavy mixes.
+  const bass=lo*lo,high=hi*hi*22,mid=middle*middle*3.4;
+  const sum=bass+high+mid+1e-12;
+  return palette[16*Math.round(15*bass/sum)+Math.round(15*high/sum)];
 }
 export function paint(canvas,d,p,zoom,grid,overview=false,rgb=false) {
   const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -56,29 +58,43 @@ export function paint(canvas,d,p,zoom,grid,overview=false,rgb=false) {
     g.fillStyle='#c9fd60';g.fillRect(l,0,2,h);g.fillRect(r,0,2,h);
   }
   if(d.wave){
-    const {peaks,low,high}=d.wave,scale=peaks.length/dur,dx=canvas.width>=2*w&&w<=720?.5:1;
+    const {peaks,low,middle,high}=d.wave,scale=peaks.length/dur,dx=canvas.width>=2*w&&w<=720?.5:1;
     const stride=dx*scale/px;
+    // The compressed view only changes on track, width or palette changes.
+    // Avoid re-scanning the full title on every playback frame.
+    const cache=overview?d.wave.summary:null;
+    const match=cache&&cache.w===w&&cache.dx===dx&&cache.rgb===rgb;
+    const summary=overview&&!match?{w,dx,rgb,bars:[]}:cache;
     for(let x=0;x<w;x+=dx){
+      if(match){
+        const [v,color]=summary.bars[Math.round(x/dx)];
+        const top=Math.max(0,Math.min(.99,v*1.12))*(mid-1);
+        g.fillStyle=rgb?color:x<p*px?colors[3]:colors[1];
+        g.fillRect(x,mid-top,dx,2*top);continue;
+      }
       const t=start+x/px;
       if(t<0||t>=dur)continue;
       const a=Math.floor(t*scale),b=Math.min(peaks.length,Math.max(a+1,Math.ceil((t+dx/px)*scale)));
-      let v=0,lo=0,hi=0;
+      let v=0,lo=0,hi=0,md=0;
       for(let j=a;j<b;j++){
-        v=Math.max(v,peaks[j]);lo=Math.max(lo,low[j]);hi=Math.max(hi,high[j]);
+        v=Math.max(v,peaks[j]);lo=Math.max(lo,low[j]);hi=Math.max(hi,high[j]);md=Math.max(md,middle[j]);
       }
       if(stride<1){
         const k=Math.min(a+1,peaks.length-1),f=t*scale-a;
         v=peaks[a]+f*(peaks[k]-peaks[a]);
         lo=low[a]+f*(low[k]-low[a]);
+        md=middle[a]+f*(middle[k]-middle[a]);
         hi=high[a]+f*(high[k]-high[a]);
       }
       const top=Math.max(0,Math.min(.99,v*1.12))*(mid-1);
       const xx=x,width=dx;
+      const color=rgb?bandColor(md,lo,hi):null;
+      if(overview)summary.bars.push([v,color]);
       if(rgb){
-        g.fillStyle=bandColor(v,lo,hi);g.fillRect(xx,mid-top,width,2*top);
+        g.fillStyle=color;g.fillRect(xx,mid-top,width,2*top);
         if(!overview){
           const core=Math.min(top,hi*h*.65+top*.24);
-          g.fillStyle='#fffeff62';g.fillRect(xx,mid-core,width,core*2);
+          g.fillStyle='#fffeff50';g.fillRect(xx,mid-core,width,core*2);
           if(v-peaks[Math.max(0,a-1)]>.18){
             g.fillStyle='#ffffffcf';g.fillRect(xx,mid-top,width,2*top);
           }
@@ -99,6 +115,7 @@ export function paint(canvas,d,p,zoom,grid,overview=false,rgb=false) {
         }
       }
     }
+    if(overview&&!match)d.wave.summary=summary;
   }
   if(!overview){
     g.fillStyle='#03071342';g.fillRect(0,0,w/2,h);

@@ -67,7 +67,7 @@ export function separate(left,right,hz,progress=()=>{},infer=inferJS){
       for(let k=0;k<=half;k++){
         const j=k*4+c;
         const current=.6*masks[j]+.2*(masks[k?j-4:j]+masks[k<half?j+4:j]);
-        const ratio=last[j]=frame ? .72*current+.28*last[j]:current;
+        const ratio=last[j]=frame ? .72*current+.28*last[j] : current;
         re[k]=mr[k]*ratio;im[k]=mi[k]*ratio;
         if(k>0&&k<half){re[N-k]=re[k];im[N-k]=-im[k]}
       }

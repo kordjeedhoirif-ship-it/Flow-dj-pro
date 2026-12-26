@@ -1,4 +1,4 @@
-# Flow DJ Pro 4.0
+# Flow DJ Pro 4.0.1
 
 [Ouvrir les platines](https://kordjeedhoirif-ship-it.github.io/Flow-dj-pro/)
 
@@ -14,7 +14,7 @@ Station DJ web à deux platines pour écran tactile et ordinateur. Les extraits 
 ## Nouveautés de la V4
 
 - **FX tactiles.** Touche un effet pour le basculer ou glisse vers le haut et le bas pour doser son intensité. La barre du pad et son pourcentage suivent le geste.
-- **Sampler.** Sur chaque platine, touche un pad vide pour capturer 1, 2, 4 ou 8 temps à partir du curseur ou importer un son de 15 secondes maximum. La capture tient compte des stems, avant les effets. Active Boucle pour arrêter le son à la deuxième pression. Maintiens un pad rempli pour le modifier, l’effacer ou arrêter les samples. La banque reste en mémoire pendant la session. Les captures suivent le tempo de la platine au déclenchement.
+- **Sampler.** Sur chaque platine, touche un pad vide pour capturer 1, 2, 4 ou 8 temps à partir du curseur ou importer un son de 15 secondes maximum. La capture tient compte des stems, avant les effets. Active Boucle pour arrêter le son à la deuxième pression. Maintiens un pad rempli pour le modifier, l’effacer ou arrêter les samples. La banque reste en mémoire pendant la session. Le bouton ■ SMP arrête tous les samples. Les captures suivent le tempo de la platine au déclenchement.
 - **Ondes RGB.** Graves en rouge, médiums en turquoise, aigus en violet. Désactive RGB dans Réglages pour retrouver les couleurs de chaque platine.
 - **Mix harmonique.** Touche le code Camelot près du titre pour régler la tonalité d’origine. Un ? signale une estimation incertaine. Dans la bibliothèque, utilise Analyser les titres puis Accord A ou Accord B pour trouver un voisin de roue, la même tonalité ou la relative. La comparaison tient compte de la vitesse et de Key Lock sur la platine de référence. Elle suppose une vitesse normale pour le prochain morceau.
 - **Smart Sync.** Active le suivi dans Réglages puis appuie sur SYNC sur la platine qui doit suivre. Le témoin central montre l’écart estimé en millisecondes. Une valeur positive indique que B est en retard. Le suivi corrige progressivement la vitesse dans une limite de ±2,5 % autour du tempo cible. Il peut être désactivé sans couper le son.

@@ -45,7 +45,7 @@ test('compatibility checks adjacent keys, relative keys and pitch changes',()=>{
   assert.equal(compatible(get('8A'),transposed(get('8A'),1.024)),false);
 });
 test('each spectral region has a distinct color',()=>{
-  assert.equal(new Set([bandColor(1,1,0),bandColor(1,0,0),bandColor(1,0,1)]).size,3);
+  assert.equal(new Set([bandColor(0,1,0),bandColor(1,0,0),bandColor(0,0,1)]).size,3);
 });
 test('MIDI learn distinguishes CC, note-on, releases and channels',()=>{
   assert.equal(message([128,12,120]),null);

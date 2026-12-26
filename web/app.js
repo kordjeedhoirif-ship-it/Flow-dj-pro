@@ -70,6 +70,8 @@ function updateDrift(d){
 }
 function refresh(d){
   const {root,head}=d;
+  $('.modes [data-action=sampler]',root).classList.toggle('activeSample',d.samples.some(x=>x?.voice));
+  $('#samplePanic').hidden=!decks.some(x=>x.samples?.some(s=>s?.voice));
   updateKey(d);
   $('.wave.'+d.letter+' .waveTitle').textContent=d.item?.title||'Choisir un titre';
   $('.name strong',head).textContent=d.item?.title||'Charger un titre';
@@ -328,7 +330,7 @@ function initDeck(d){
 const names=['Voix','Drums','Basse','Instru'];
 const fx=['Écho ¼','Écho ½','Écho 1','Réverb','Passe-bas','Passe-haut','Dub','Tout OFF'];
 function fxOn(d,i){
-  return i<3?!!d.echo&&d.echoTime===[.25,.5,1][i]:[d.reverb>0,d.filter<0,d.filter>0,!!d.echo&&!!d.reverb&&d.filter<0,false][i-3];
+  return i<3?!!d.echo&&d.echoTime===[.25,.5,1][i]:[d.reverb>0,d.filter<0,d.filter>0,!!d.echo&&d.echoTime===.75&&!!d.reverb&&d.filter<0,false][i-3];
 }
 function fxAmount(d,i){
   if(!fxOn(d,i))return 0;
@@ -343,12 +345,8 @@ function setFX(d,i,value){
 }
 function pressFX(d,i){
   const on=fxOn(d,i);
-  if(i<3){d.echoTime=[.25,.5,1][i];d.echo=on?0:.53}
-  if(i===3)d.reverb=on?0:.48;
-  if(i===4||i===5)d.filter=on?0:i===4?-.7:.66;
-  if(i===6&&!on){d.echoTime=.75;d.echo=.55;d.reverb=.36;d.filter=-.4}
-  if(i===7||i===6&&on)d.echo=d.reverb=d.filter=0;
-  setBand(d,'filter',d.filter);
+  if(i===7){d.echo=d.reverb=0;setBand(d,'filter',0);return}
+  setFX(d,i,on?0:[.53,.53,.53,.48,.7,.66,.71][i]);
 }
 function stemPanel(d){
   const buf=d.buffer;
@@ -549,7 +547,7 @@ function effects(d){
     if($('#enableLoop'))draw();
   };
   for(const b of $$('[data-delay]'))b.onclick=()=>{
-    d.echoTime=+b.dataset.delay;d.update();
+    d.echoTime=+b.dataset.delay;d.update();refresh(d);
     $$('[data-delay]').forEach(x=>x.classList.toggle('selected',x===b));
   };
 }
@@ -710,7 +708,7 @@ function prefs(){
     '<div class="row"><button id="rgb">Ondes RGB</button><button id="smart">Smart Sync</button></div>'+
     '<div class="row"><button id="midi">Contrôleur MIDI</button><button id="live">Mode Live</button></div>'+
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
-    '<p>Flow DJ Pro · 4.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 4.0.1<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#center').onclick=()=>{const el=$('[data-control=cross]');el.value=.5;param(el);notify('Crossfader centré')};
   $('#grid').classList.toggle('selected',grid);$('#remain').classList.toggle('selected',remaining);
@@ -875,9 +873,7 @@ function render(time=0){
     nextCheck=time+120;
     const [a,b]=decks;
     if(smart)for(const d of decks)if(d.follow()){
-      $('.bpm strong',d.head).textContent=(d.bpm*d.rate).toFixed(1);
-      decks.forEach(updateKey);
-      dirty=true;
+      refresh(d);updateKey(d.partner);
     }
     const meter=$('#phaseMeter');
     meter.hidden=!(a.playing&&b.playing&&a.period&&b.period);
@@ -904,6 +900,9 @@ bar.className='padbar';
 bar.innerHTML='<strong>PADS</strong><button data-deck="0">DECK 1</button><button data-deck="1">DECK 2</button><button aria-label="Effacer un repère" id="erase">'+icon('trash')+'</button>';
 $('.console').append(bar);
 bar.querySelectorAll('[data-deck]').forEach(b=>b.onclick=()=>selectDeck(+b.dataset.deck));
+$('#samplePanic').onclick=()=>{
+  decks.forEach(d=>{d.samples.forEach(halt);refresh(d)});
+};
 $('#erase').onclick=()=>{
   const d=decks[selected];
   panel('Effacer un Hot Cue · '+(selected+1),'<div class="row">'+d.cues.map((t,i)=>'<button '+(t==null?'disabled':'')+' data-index="'+i+'">'+(i+1)+'</button>').join('')+'</div>',d);

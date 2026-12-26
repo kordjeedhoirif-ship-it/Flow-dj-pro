@@ -18,7 +18,7 @@ test('retains the final sample and right-only peaks on an incomplete frame', asy
   r[44099] = -0.75;
   l[44100] = 0.875;
   const result = await analyze(audio(44100, l, r));
-  for (const array of [result.peaks, result.low, result.high]) {
+  for (const array of [result.peaks, result.low, result.middle, result.high]) {
     assert.ok(array instanceof Float32Array);
     assert.equal(array.length, 126);
     assert.ok(array.every(x => x >= 0 && x <= 1));
