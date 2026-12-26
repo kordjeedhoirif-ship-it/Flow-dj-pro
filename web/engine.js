@@ -1,3 +1,4 @@
+import {Shifter} from './keylock.js';
 // The audio clock drives transport. Repainting never schedules the next loop.
 export const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 const mod = (x, m) => ((x % m) + m) % m;
@@ -166,9 +167,17 @@ class Deck {
     if(!this.locked){
       await this.mix.start();
       const c=this.mix.ctx;
-      if(!c.audioWorklet)throw Error('Key Lock indisponible sur ce navigateur.');
-      this.mix.module ||= c.audioWorklet.addModule('./keylock.js');
-      await this.mix.module;
+      this.mix.module ||= (async()=>{
+        try{
+          await c.audioWorklet.addModule(new URL('./keylock.js',import.meta.url).href);
+          return true;
+        }catch(error){
+          console.warn('Key Lock fallback',error);
+          return false;
+        }
+      })();
+      this.nativeLock=await this.mix.module;
+      if(!this.nativeLock&&!c.createScriptProcessor)throw Error('Key Lock indisponible');
     }
     this.locked=!this.locked;
     if(this.playing)this.go(this.position(),true);
@@ -224,7 +233,13 @@ class Deck {
     }
     let pitch;
     if(this.locked){
-      pitch=new AudioWorkletNode(c,'flow-lock',{outputChannelCount:[2],parameterData:{speed:this.rate}});
+      if(this.nativeLock){
+        pitch=new AudioWorkletNode(c,'flow-lock',{outputChannelCount:[2],parameterData:{speed:this.rate}});
+      }else{
+        const shift=new Shifter(c.sampleRate);
+        pitch=c.createScriptProcessor(1024,2,2);
+        pitch.onaudioprocess=e=>shift.render([0,1].map(i=>e.inputBuffer.getChannelData(i)),[0,1].map(i=>e.outputBuffer.getChannelData(i)),this.rate);
+      }
       chain(src,pitch,gate,this.bands[0]);
     }else chain(src,gate,this.bands[0]);
     this.voice={src,gate,pitch};
@@ -241,7 +256,7 @@ class Deck {
     const t=this.now;
     this.anchor=this.position(t);this.since=t;
     this.rate=clamp(rate,.5,2);
-    this.voice?.pitch?.parameters.get("speed").setValueAtTime(this.rate,t);
+    this.voice?.pitch?.parameters?.get("speed").setValueAtTime(this.rate,t);
     if(this.voice)this.voice.src.playbackRate.setValueAtTime(this.rate,t);
     this.update();
   }
