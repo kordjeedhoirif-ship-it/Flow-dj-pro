@@ -1,3 +1,5 @@
+import {readTags,phase} from './tags.js';
+import {stemWav} from './export.js';
 import { Mixer, clamp } from './engine.js';
 import { analyze } from './analyze.js';
 import { timecode, span, resize, paint, pads } from './display.js';
@@ -136,7 +138,7 @@ async function load(d,item){
   refresh(d);
   try{
     let bytes;
-    if(item.file)bytes=await item.file.arrayBuffer();
+    if(item.file){bytes=await item.file.arrayBuffer();item.tags=readTags(bytes)}
     else{
       const response=await fetch('./media/'+item.id+'.mp3');
       if(!response.ok)throw Error('demo');
@@ -169,9 +171,12 @@ async function load(d,item){
       const data=await analyze(decoded);
       if(job!==d.job)return;
       d.wave=data;
-      item.detectedKey=data.key;
+      item.detectedKey=item.tags?.key||data.key;
       const custom=preference('key:'+item.id,null);
-      item.key=allKeys.find(k=>k.code===custom)||data.key;
+      item.key=allKeys.find(k=>k.code===custom)||item.detectedKey;
+      if(item.tags?.bpm){
+        data.bpm=item.tags.bpm;data.offset=phase(data.onsets,data.bpm);
+      }
       if(!d.bpm&&data.bpm){
         d.bpm=+data.bpm.toFixed(2);d.offset=data.offset;
         d.update();
@@ -354,7 +359,8 @@ function stemPanel(d){
   const ready=!!d.parts;
   panel('Stems · '+d.letter,
     '<p>Voix, batterie, basse et autres instruments. Rangée du haut pour activer ou couper, rangée du bas pour écouter en solo.</p>'+
-    (ready?'<div class="row"><button id="resumeParts">Afficher les pads</button><button id="original">Mix original</button></div>':'')+
+    (ready?'<h3>Volumes des stems</h3>'+names.map((name,i)=>'<label class="sliderRow"><span>'+name+'</span><input type="range" min="0" max="100" data-level="'+i+'" value="'+Math.round(d.levels[i]*100)+'"><output>'+Math.round(d.levels[i]*100)+'%</output></label>').join('')+
+    '<div class="row"><button id="resetParts">Réinitialiser</button><button id="resumeParts">Afficher les pads</button><button id="original">Mix original</button></div><h3>Exporter une piste WAV</h3><small>Audio brut avant réglage du volume et des effets.</small><div class="row">'+names.map((n,i)=>'<button data-wav="'+i+'">'+n+'</button>').join('')+'</div>':'')+
     '<h3>Stems IA · expérimental</h3><p>Le modèle local estime quatre pistes à partir du spectre stéréo. Les voix et les instruments peuvent se mélanger. Six minutes maximum.</p>'+
     '<button id="neural" class="primary" '+(buf.duration>360?'disabled':'')+'>Séparer avec IA</button><p id="progress" aria-live="polite"></p>'+
     '<h3>Estimation locale</h3><p>Filtrage du centre stéréo, des fréquences et des attaques. Les instruments peuvent se mélanger à la voix. Sans IA, jusqu’à 6 minutes.</p>'+
@@ -365,12 +371,24 @@ function stemPanel(d){
   const info=$('[role=status]',body);
   const install=(parts,estimated)=>{
     if(buf!==d.buffer)return;
-    d.parts=parts;d.estimated=estimated;d.solo=-1;d.enabled.fill(true);
+    d.parts=parts;d.estimated=estimated;d.solo=-1;d.enabled.fill(true);d.levels.fill(1);
     if(d.playing)d.go(d.position(),true);
     d.mode=parts?'stems':'hot';refresh(d);
     if(info.isConnected)modal.close();
   };
   if(ready){
+    for(const input of $$('[data-level]',body))input.oninput=()=>{
+      d.levels[+input.dataset.level]=input.value/100;
+      input.nextElementSibling.textContent=input.value+'%';d.applyParts();
+    };
+    $('#resetParts').onclick=()=>{d.levels.fill(1);d.enabled.fill(true);d.solo=-1;d.applyParts();refresh(d);stemPanel(d)};
+    for(const b of $$('[data-wav]',body))b.onclick=()=>{
+      try{
+        const i=+b.dataset.wav,a=document.createElement('a');
+        a.href=URL.createObjectURL(stemWav(d,i));a.download=d.item.title+'-'+names[i]+'.wav';
+        body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+      }catch{notify('Export impossible. Vérifie la mémoire disponible.')}
+    };
     $('#resumeParts').onclick=()=>modal.close();
     $('#original').onclick=()=>install(null,false);
   }
@@ -480,9 +498,10 @@ function showLibrary(){
       status.textContent='Analyse locale '+(j+1)+' / '+queue.length+' · '+t.title;
       try{
         const decoder=new OfflineAudioContext(2,1,44100);
-        const data=await analyze(await decoder.decodeAudioData(await t.file.arrayBuffer()));
-        t.detectedKey=data.key;t.key=allKeys.find(k=>k.code===preference('key:'+t.id,null))||data.key;
-        t.detected=restore(t)?.bpm||+data.bpm.toFixed(2);
+        const bytes=await t.file.arrayBuffer();t.tags=readTags(bytes);
+        const data=await analyze(await decoder.decodeAudioData(bytes));
+        t.detectedKey=t.tags.key||data.key;t.key=allKeys.find(k=>k.code===preference('key:'+t.id,null))||t.detectedKey;
+        t.detected=restore(t)?.bpm||t.tags.bpm||+data.bpm.toFixed(2);
       }catch{failures++}
       if(button.isConnected)paintList();
     }
@@ -583,7 +602,7 @@ function tempoPanel(d){
     finally{lock.disabled=false}
   };
   const base=$('#base');
-  const label=()=>$('#phase').textContent='Décalage de grille · '+Math.round(d.offset*1000)+' ms';
+  const label=()=>$('#phase').textContent=(d.item.tags?.bpm?'ID3 · '+d.item.tags.bpm+' BPM / ':'')+'Décalage de grille · '+Math.round(d.offset*1000)+' ms';
   label();
   let taps=[];
   $('#tap').onclick=()=>{
@@ -617,7 +636,7 @@ function keyPanel(d){
     '<div class="row"><button id="saveKey" class="primary">Appliquer</button><button id="goTempo">Tempo et Key Lock</button></div>'+
     '<p>Accords suggérés pour le mix · même code, nombre voisin avec la même lettre, ou même nombre avec l’autre lettre. Vérifie le résultat à l’oreille.</p>',d);
   const current=playingKey(d);
-  $('#keyInfo').textContent='Analyse · '+(automatic?automatic.code+' '+automatic.name:'incertaine')+
+  $('#keyInfo').textContent=(item.tags?.key?'Tag ID3 · ':'Analyse · ')+(automatic?automatic.code+' '+automatic.name:'incertaine')+
     '  /  Lecture · '+(current?current.code+' '+current.name+(current.cents?' ('+current.cents+' cents)':''):'?');
   const sel=$('#keyChoice');
   for(const key of allKeys)sel.add(new Option(key.code+' · '+key.name,key.code));
@@ -708,7 +727,7 @@ function prefs(){
     '<div class="row"><button id="rgb">Ondes RGB</button><button id="smart">Smart Sync</button></div>'+
     '<div class="row"><button id="midi">Contrôleur MIDI</button><button id="live">Mode Live</button></div>'+
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
-    '<p>Flow DJ Pro · 4.0.1<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 5.0.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#center').onclick=()=>{const el=$('[data-control=cross]');el.value=.5;param(el);notify('Crossfader centré')};
   $('#grid').classList.toggle('selected',grid);$('#remain').classList.toggle('selected',remaining);

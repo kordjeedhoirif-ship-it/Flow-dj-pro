@@ -1,3 +1,4 @@
+import {periodicTempo,phase} from './tags.js';
 // One 8 ms row contains the true stereo peak, residual power and 32 stereo
 // averages at 4 kHz. Keep only a few seconds of this intermediate form.
 const FPS = 125, BLOCKS = 32, STRIDE = 2 + 2 * BLOCKS;
@@ -53,7 +54,8 @@ async function scan(buffer, process) {
       middle[i+j] = rows[5*j+4];
     }
   }
-  const { bpm, offset, key, engine } = await process('tempo', onsets.slice());
+  let { bpm, offset, key, engine } = await process('tempo', onsets.slice());
+  if(!bpm&&(bpm=periodicTempo(onsets)))offset=phase(onsets,bpm);
   return { bpm, offset, key, onsets, peaks, low, middle, high, engine };
 }
 

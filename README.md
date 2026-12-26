@@ -1,6 +1,8 @@
-# Flow DJ Pro 4.0.1
+# Flow DJ Pro 5.0.0
 
 [Ouvrir les platines](https://kordjeedhoirif-ship-it.github.io/Flow-dj-pro/)
+Les MP3 avec tags TBPM et TKEY (ID3v2.3 et 2.4 courants) utilisent ces indications après les corrections manuelles et avant la détection audio. Une seconde analyse rythmique recherche les répétitions si la première échoue. Après séparation, touche à nouveau Stems pour ajuster les volumes ou exporter chaque piste brute en WAV 16 bits.
+
 
 Station DJ web à deux platines pour écran tactile et ordinateur. Les extraits originaux **Mirage Azul** et **Soleil Rouge** démarrent en pause au neuvième temps. Ils sont fournis pour essayer le mixage immédiatement. Les morceaux importés restent sur l'appareil.
 

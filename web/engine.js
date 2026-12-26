@@ -102,6 +102,7 @@ class Deck {
     this.worker?.terminate();
     this.worker=null;
     this.parts=null;
+    this.levels=[1,1,1,1];
     this.enabled=[true,true,true,true];
     this.solo=-1;
     this.wave=null;
@@ -189,7 +190,7 @@ class Deck {
     if(this.playing)this.go(this.position(),true);
   }
   partGain(i){
-    const active=k=>Number(this.solo<0?this.enabled[k]:this.solo===k);
+    const active=k=>this.levels[k]*Number(this.solo<0?this.enabled[k]:this.solo===k);
     // In estimate mode the fourth buffer is the original stereo master.
     // Subtract each estimate from it to reconstruct the residual.
     return this.estimated&&i<3?active(i)-active(3):active(i);

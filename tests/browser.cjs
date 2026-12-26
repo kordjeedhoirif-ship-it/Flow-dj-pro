@@ -63,6 +63,13 @@ const fs = require('node:fs/promises');
     await page.waitForFunction(()=>parseFloat(document.querySelector('.fader.A .meter i').style.height)<96);
     await act(A,'play');
     await act(A,'stems');
+    const level=qa('[data-level="0"]');
+    await level.press('Home');
+    assert.equal(await level.inputValue(),'0');
+    await qa('#resetParts').click();
+    assert.equal(await level.inputValue(),'100');
+    const [download]=await Promise.all([page.waitForEvent('download'),qa('[data-wav="3"]').click()]);
+    assert.ok((await fs.stat(await download.path())).size>44100);
     await qa('#original').click();
     await page.evaluate(()=>{
       const input=window.testPort={name:'Test',manufacturer:'Flow'};
