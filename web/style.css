@@ -415,3 +415,71 @@ dialog::backdrop{background:#030408ac;backdrop-filter:blur(5px)}
 @media(max-width:629px), (max-width:760px) and (min-height:521px){
  .pads button.named{font-size:11px}
 }
+
+/* Live and performance controls */
+.keyBadge{font:700 11px/1 var(--mono);color:var(--c);background:color-mix(in srgb,var(--c) 12%,#131519);padding:5px 7px;border-radius:4px;flex-shrink:0;border:1px solid color-mix(in srgb,var(--c) 33%,#131519)}
+.keyBadge.match{color:#acfbaa;background:#1a3224;border-color:#42734e}
+.name strong{min-width:0}
+#phaseMeter{position:absolute;left:50%;top:50%;width:108px;transform:translate(-50%,-50%);height:15px;pointer-events:none;background:#0b0c11e8;border:1px solid #474954;border-radius:4px;color:#ffb566}
+#phaseMeter:before{content:'';position:absolute;left:50%;top:0;bottom:0;background:#fff;width:1px}
+#phaseMeter i{position:absolute;left:var(--pos);top:2px;bottom:2px;width:4px;transform:translateX(-50%);background:currentColor;border-radius:2px;transition:left .1s}
+#phaseMeter.aligned{color:#93ffc0}
+#phaseMeter output{position:absolute;font:10px/13px var(--mono);left:calc(100% + 3px);background:#0b0c11eb;padding:1px 5px;border-radius:4px;white-space:nowrap;top:-1px}
+.pads button.named{overflow:hidden}
+.pads button.named span{white-space:nowrap;max-width:95%;overflow:hidden;text-overflow:ellipsis}
+.pads button.intensity:after{content:'';position:absolute;bottom:1px;left:0;height:3px;width:var(--amount);background:var(--pad);border-radius:1px}
+.pads button.sounding{background:var(--pad);color:#090c12;box-shadow:0 0 8px color-mix(in srgb,var(--pad) 50%,transparent)}
+#body #target,#body #keyChoice{width:100%}
+#body #maps button{flex:0}
+#body #progress{color:var(--c);font-weight:bold;margin:8px 0}
+#body #progress:empty{display:none}
+.modes button{text-wrap:nowrap;min-width:0}
+.modes button:first-child,.modes button:last-of-type{flex:1.26}
+.modes [data-action=sampler]{flex:1.25}
+.modes [data-action=fxpads]{flex:.64}
+.liveMode{display:none}
+@media(min-width:761px) and (min-height:621px) and (orientation:landscape){
+ .liveMode{display:flex;text-transform:uppercase;letter-spacing:.08em;font-size:12px}
+ .liveMode:before{content:'';width:7px;height:7px;background:currentColor;border-radius:50%}
+ .liveMode[aria-pressed=true]{color:var(--green)}
+ #board.stage{grid-template-rows:44px minmax(0,1fr);min-height:610px}
+ #board.stage footer,#board.stage .overview{display:none}
+ .stage main{grid-template-rows:60px clamp(142px,26dvh,310px) minmax(0,1fr)}
+ .stage .track{grid-template-rows:1fr;padding-block:4px}
+ .stage .cover{height:42px}
+ .stage .deck{grid-template-rows:minmax(0,1fr) clamp(36px,5vh,52px) clamp(124px,20vh,235px);padding:10px 4%;gap:9px}
+ .stage .padsbox{grid-template-rows:31px minmax(0,1fr)}
+ .stage .pads button{font-size:clamp(12px,1.15vw,19px)}
+ .stage .pads button.named{font-size:clamp(10px,1vw,15px)}
+ .stage .pads small{font-size:11px}
+ .stage .console{grid-template-rows:minmax(0,1fr) clamp(47px,7vh,69px)}
+ .stage .track .bpm strong{font-size:24px}
+}
+@media(min-width:761px) and (max-width:960px){
+ nav button{gap:4px;font-size:12px}
+ nav .icon{display:none}
+ .actions .record time{display:none}
+ .modes button{font-size:9px;letter-spacing:0}
+ .modes{gap:3px}
+}
+@media(min-width:630px) and (max-height:520px){
+ .keyBadge{padding:3px;font-size:9px}
+ .modes button{font-size:8px;letter-spacing:0}
+ .modes button:first-child,.modes button[data-action=sampler]{flex:1.38}
+ .pads button.named{font-size:9px;gap:2px;flex-direction:row}
+ .pads button.intensity:after{height:2px;bottom:0}
+ .deck:has(.modes [data-action=stems].selected) .pads button:nth-child(n+5) span{display:none}
+ .deck:has(.modes [data-action=stems].selected) .pads button:nth-child(n+5) small{display:inline;font-size:9px}
+}
+@media(max-width:629px), (max-width:760px) and (min-height:521px){
+ .name{gap:4px}
+ .keyBadge{padding:3px 4px;font-size:10px}
+ .modes button:not(.bank,.mobilefx){font-size:clamp(9px,2.52vw,11px);letter-spacing:0}
+ .modes button[data-action=hot],.modes button[data-action=sampler]{flex:1.27}
+ .modes button[data-action=fxpads]{flex:.65}
+ .modes button[data-action=loops]{flex:.85}
+ .pads button.named small{font-size:9px}
+ #phaseMeter{width:76px;height:12px}
+ #phaseMeter output{line-height:10px;font-size:9px}
+ .waveTitle{max-width:46%}
+}

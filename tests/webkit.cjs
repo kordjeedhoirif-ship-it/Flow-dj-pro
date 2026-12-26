@@ -33,9 +33,14 @@ const assert = require('node:assert/strict');
       assert.equal(await A.locator('.pads button.set:visible').count(),5);
     {
       const pads=A.locator('.pads button');
+      await tap(A,'sampler');await pads.first().tap();
+      await page.locator('#sampleLoop').tap();await page.locator('[data-capture="1"]').tap();
+      await pads.first().tap();
+      await page.waitForSelector('.pads button.sounding');await pads.first().tap();
       await tap(A,'fxpads');
       await pads.nth(1).tap();
       assert.equal(await pads.nth(1).getAttribute('aria-pressed'),'true');
+      await page.screenshot({path:'screens/touch-fx.png',scale:'css'});
       await pads.nth(7).tap();
       assert.equal(await A.locator('.pads button.set').count(),0);
       await tap(A,'stems');

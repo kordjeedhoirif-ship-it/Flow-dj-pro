@@ -16,7 +16,7 @@
 <div id="board">
 <header>
  <div class="brand"><svg class="icon" aria-hidden="true"><use href="#i-mark"/></svg><strong>FLOW<span>DJ</span></strong><em>PRO</em></div>
- <nav><button data-action="decks" class="sel" aria-label="Platines" title="Platines"><svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg><span>Platines</span></button><button data-action="library" class="" aria-label="Bibliothèque" title="Bibliothèque"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><span>Bibliothèque</span></button></nav>
+ <nav><button data-action="decks" class="sel" aria-label="Platines" title="Platines"><svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg><span>Platines</span></button><button data-action="library" class="" aria-label="Bibliothèque" title="Bibliothèque"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><span>Bibliothèque</span></button><button data-action="live" class="liveMode" title="Mode performance" aria-pressed="false">Live</button></nav>
  <div class="actions">
  <button data-action="record" class="record" aria-label="Enregistrer le mix" title="Enregistrer le mix"><i></i> REC <time>00:00</time></button>
  <button data-action="settings" class="" aria-label="Réglages et aide" title="Réglages et aide"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></button><button data-action="expand" class="expand" aria-label="Plein écran" title="Plein écran"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
@@ -25,7 +25,7 @@
 <main>
  <div class="tracks"><section class="track A" data-for="A" aria-label="Piste A">
   <button data-action="load" class="cover" aria-label="Charger un morceau sur A" title="Charger un morceau sur A"><span class="art"></span><span class="plus"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></span></button>
-  <div class="meta"><div class="name"><b class="id">A</b><strong>Charger un titre</strong></div><div class="sub"><span class="artist">Fichiers locaux</span><span class="timer">00:00</span></div></div>
+  <div class="meta"><div class="name"><b class="id">A</b><strong>Charger un titre</strong><button class="keyBadge" data-action="key" aria-label="Tonalité">—</button></div><div class="sub"><span class="artist">Fichiers locaux</span><span class="timer">00:00</span></div></div>
   <button data-action="bpm" class="bpm" aria-label="Régler le tempo ou la grille" title="Régler le tempo ou la grille"><strong>—</strong><small>BPM</small></button>
   <button data-action="load" class="import" aria-label="Importer sur la platine A" title="Importer sur la platine A"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></button>
   <canvas class="overview" aria-label="Navigation dans le morceau A"></canvas>
@@ -33,7 +33,7 @@
 </section>
 <section class="track B" data-for="B" aria-label="Piste B">
   <button data-action="load" class="cover" aria-label="Charger un morceau sur B" title="Charger un morceau sur B"><span class="art"></span><span class="plus"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></span></button>
-  <div class="meta"><div class="name"><b class="id">B</b><strong>Charger un titre</strong></div><div class="sub"><span class="artist">Fichiers locaux</span><span class="timer">00:00</span></div></div>
+  <div class="meta"><div class="name"><b class="id">B</b><strong>Charger un titre</strong><button class="keyBadge" data-action="key" aria-label="Tonalité">—</button></div><div class="sub"><span class="artist">Fichiers locaux</span><span class="timer">00:00</span></div></div>
   <button data-action="bpm" class="bpm" aria-label="Régler le tempo ou la grille" title="Régler le tempo ou la grille"><strong>—</strong><small>BPM</small></button>
   <button data-action="load" class="import" aria-label="Importer sur la platine B" title="Importer sur la platine B"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></button>
   <canvas class="overview" aria-label="Navigation dans le morceau B"></canvas>
@@ -41,7 +41,7 @@
 </section></div>
  <div class="waves">
    <div class="wave A" data-for="A"><canvas aria-label="Forme d’onde A"></canvas><b>A</b></div><div class="wave B" data-for="B"><canvas aria-label="Forme d’onde B"></canvas><b>B</b></div>
-   <i class="needle"></i>
+   <i class="needle"></i><div id="phaseMeter" hidden aria-label="Écart de phase"><i></i><output></output></div>
    <div class="zoom"><button data-action="zoomIn" class="" aria-label="Zoom avant" title="Zoom avant"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button><button data-action="zoomOut" class="" aria-label="Zoom arrière" title="Zoom arrière"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button></div>
  </div>
  <div class="console"><section class="deck A" data-for="A" aria-label="Platine A">
@@ -70,8 +70,8 @@
  <div class="performance">
   <div class="channel"><div class="meter" aria-hidden="true"><i></i></div><label>VOL</label><div class="rail"><input type="range" class="vertical" data-control="vol" aria-label="Volume A" min="0" max="1" step="0.001" value="0.86"></div></div>
   <div class="padsbox">
-   <div class="modes"><button data-action="hot" class="selected" aria-label="Mode Hot Cues" title="Mode Hot Cues">Hot Cues</button><button data-action="fxpads">FX</button><button data-action="loops" class="" aria-label="Mode boucles" title="Mode boucles">Loop</button><button data-action="stems">Stems</button>
-   <select aria-label="Mode des pads A"><option value="hot">Hot Cues</option><option value="fxpads">FX</option><option value="stems">Stems</option><option value="loops">Boucles</option></select>
+   <div class="modes"><button data-action="hot" class="selected" aria-label="Mode Hot Cues" title="Mode Hot Cues">Hot Cues</button><button data-action="fxpads">FX</button><button data-action="loops" class="" aria-label="Mode boucles" title="Mode boucles">Loop</button><button data-action="stems">Stems</button><button data-action="sampler">Sampler</button>
+   <select aria-label="Mode des pads A"><option value="hot">Hot Cues</option><option value="fxpads">FX</option><option value="stems">Stems</option><option value="loops">Boucles</option><option value="sampler">Sampler</option></select>
    <button data-action="bank" class="bank" aria-label="Changer de banque" title="Changer de banque">1–4</button></div>
    <div class="pads"><button data-action="pad" class="" aria-label="Pad 1" title="Pad 1">1</button><button data-action="pad" class="" aria-label="Pad 2" title="Pad 2">2</button><button data-action="pad" class="" aria-label="Pad 3" title="Pad 3">3</button><button data-action="pad" class="" aria-label="Pad 4" title="Pad 4">4</button><button data-action="pad" class="" aria-label="Pad 5" title="Pad 5">5</button><button data-action="pad" class="" aria-label="Pad 6" title="Pad 6">6</button><button data-action="pad" class="" aria-label="Pad 7" title="Pad 7">7</button><button data-action="pad" class="" aria-label="Pad 8" title="Pad 8">8</button></div>
   </div>
@@ -108,8 +108,8 @@
  <div class="performance">
   <div class="channel"><div class="meter" aria-hidden="true"><i></i></div><label>VOL</label><div class="rail"><input type="range" class="vertical" data-control="vol" aria-label="Volume B" min="0" max="1" step="0.001" value="0.86"></div></div>
   <div class="padsbox">
-   <div class="modes"><button data-action="hot" class="selected" aria-label="Mode Hot Cues" title="Mode Hot Cues">Hot Cues</button><button data-action="fxpads">FX</button><button data-action="loops" class="" aria-label="Mode boucles" title="Mode boucles">Loop</button><button data-action="stems">Stems</button>
-   <select aria-label="Mode des pads B"><option value="hot">Hot Cues</option><option value="fxpads">FX</option><option value="stems">Stems</option><option value="loops">Boucles</option></select>
+   <div class="modes"><button data-action="hot" class="selected" aria-label="Mode Hot Cues" title="Mode Hot Cues">Hot Cues</button><button data-action="fxpads">FX</button><button data-action="loops" class="" aria-label="Mode boucles" title="Mode boucles">Loop</button><button data-action="stems">Stems</button><button data-action="sampler">Sampler</button>
+   <select aria-label="Mode des pads B"><option value="hot">Hot Cues</option><option value="fxpads">FX</option><option value="stems">Stems</option><option value="loops">Boucles</option><option value="sampler">Sampler</option></select>
    <button data-action="bank" class="bank" aria-label="Changer de banque" title="Changer de banque">1–4</button></div>
    <div class="pads"><button data-action="pad" class="" aria-label="Pad 1" title="Pad 1">1</button><button data-action="pad" class="" aria-label="Pad 2" title="Pad 2">2</button><button data-action="pad" class="" aria-label="Pad 3" title="Pad 3">3</button><button data-action="pad" class="" aria-label="Pad 4" title="Pad 4">4</button><button data-action="pad" class="" aria-label="Pad 5" title="Pad 5">5</button><button data-action="pad" class="" aria-label="Pad 6" title="Pad 6">6</button><button data-action="pad" class="" aria-label="Pad 7" title="Pad 7">7</button><button data-action="pad" class="" aria-label="Pad 8" title="Pad 8">8</button></div>
   </div>

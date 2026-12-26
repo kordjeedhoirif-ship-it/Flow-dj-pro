@@ -20,8 +20,21 @@ export function split(left,right,hz){
   return parts;
 }
 if(typeof self!=='undefined'&&typeof document==='undefined'){
-  self.onmessage=({data})=>{
-    const parts=split(...data);
-    self.postMessage(parts,parts.map(p=>p.buffer));
+  self.onmessage=async({data:[left,right,hz,neural]})=>{
+    try{
+      let parts,engine='DSP';
+      if(neural){
+        const {separate}=await import('./neural.js');
+        let infer;
+        try{
+          const pkg=await import('./pkg/flow_dsp.js');
+          await pkg.default();
+          infer=pkg.infer_masks;
+        }catch{}
+        engine=infer?'Rust':'JS';
+        parts=separate(left,right,hz,progress=>self.postMessage({progress,engine}),infer);
+      }else parts=split(left,right,hz);
+      self.postMessage({parts,engine},parts.map(p=>p.buffer));
+    }catch{self.postMessage({error:true})}
   };
 }

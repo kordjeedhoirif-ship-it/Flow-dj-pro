@@ -1,3 +1,4 @@
+import {keyScanner} from './key.js';
 // The fallback and the Rust implementation use the same frame and state layout.
 const FPS = 125, BLOCKS = 32, STRIDE = 2 + 2 * BLOCKS;
 const ALPHA = 1 - Math.exp(-2 * Math.PI * 180 / (FPS * BLOCKS));
@@ -155,10 +156,12 @@ export async function createAnalyzer() {
     // A static checkout also works without the generated WASM package.
   }
   const state = new Float32Array(5);
+  const tonal=keyScanner();
   return (op, data) => {
+    if (op === 'bands') tonal.add(data);
     if (op === 'bands') return dsp ? dsp.analyze_bands(data, state) : bands(data, state);
     const [bpm, offset] = dsp ? dsp.fit_tempo(data) : tempo(data);
-    return { bpm, offset, engine: dsp ? 'Rust' : 'JS' };
+    return { bpm, offset, key:tonal.finish(), engine: dsp ? 'Rust' : 'JS' };
   };
 }
 

@@ -11,7 +11,20 @@ export function resize(c) {
   c.width=Math.floor(c.clientWidth*scale); c.height=Math.floor(c.clientHeight*scale);
   c.getContext('2d').setTransform(scale,0,0,scale,0,0);
 }
-export function paint(canvas,d,p,zoom,grid,overview=false) {
+// Bass is coral, mids turquoise, highs violet. Quantized ratios keep the
+// number of canvas styles bounded without drawing an artificial spectrum.
+const palette=Array.from({length:256},(_,j)=>{
+  const bass=(j>>4)/15,high=(j&15)/15,mid=Math.max(0,1-bass-high);
+  const a=255*bass+46*mid+172*high,b=73*bass+230*mid+111*high,c=100*bass+200*mid+255*high;
+  const scale=245/Math.max(a,b,c,1);
+  return 'rgb('+[a,b,c].map(v=>Math.round(v*scale)).join(',')+')';
+});
+export function bandColor(peak,lo,hi){
+  const mid=Math.max(0,peak*.88-Math.hypot(lo,hi));
+  const sum=lo+hi*1.9+mid+.000001;
+  return palette[16*Math.round(15*lo/sum)+Math.round(15*hi*1.9/sum)];
+}
+export function paint(canvas,d,p,zoom,grid,overview=false,rgb=false) {
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
   const g=canvas.getContext('2d'),colors=styles[d.i];
@@ -61,7 +74,16 @@ export function paint(canvas,d,p,zoom,grid,overview=false) {
       }
       const top=Math.max(0,Math.min(.99,v*1.12))*(mid-1);
       const xx=x,width=dx;
-      if(overview){
+      if(rgb){
+        g.fillStyle=bandColor(v,lo,hi);g.fillRect(xx,mid-top,width,2*top);
+        if(!overview){
+          const core=Math.min(top,hi*h*.65+top*.24);
+          g.fillStyle='#fffeff62';g.fillRect(xx,mid-core,width,core*2);
+          if(v-peaks[Math.max(0,a-1)]>.18){
+            g.fillStyle='#ffffffcf';g.fillRect(xx,mid-top,width,2*top);
+          }
+        }
+      }else if(overview){
         g.fillStyle=x<p*px?colors[3]:colors[1];
         g.fillRect(xx,mid-top,width,top*2);
       }else{
@@ -99,6 +121,7 @@ export function paint(canvas,d,p,zoom,grid,overview=false) {
     }else g.fillRect(x,0,4,4);
   });
   if(overview){
+    if(rgb){g.fillStyle='#05091480';g.fillRect(0,0,X(p),h)}
     g.fillStyle='#fff';g.fillRect(X(p),0,2,h);
     if(d.cue){g.fillStyle='#ffd16a';g.fillRect(X(d.cue),0,2,h)}
   }

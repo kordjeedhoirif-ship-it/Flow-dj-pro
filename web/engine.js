@@ -1,3 +1,4 @@
+import {correction,localOffset} from './sync.js';
 import {Shifter} from './keylock.js';
 // The audio clock drives transport. Repainting never schedules the next loop.
 export const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
@@ -113,7 +114,7 @@ class Deck {
     this.loop=null;
     this.beats=4;
     this.link=false;
-    this.slide=false;
+    this.slide=false;this.drift=null;
     this.update();
   }
   get duration(){return this.buffer?.duration||0}
@@ -299,11 +300,18 @@ class Deck {
   aligned(p) {
     const ref=this.partner;
     if (!ref.playing||!this.period||!ref.period)return p;
-    const phase=mod((ref.position()-ref.offset)/ref.period,1);
-    const rel=(p-this.offset)/this.period;
-    const q=this.offset+(Math.round(rel-phase)+phase)*this.period;
+    const now=ref.position();
+    const phase=mod((now-localOffset(ref,now))/ref.period,1);
+    const origin=localOffset(this,p),rel=(p-origin)/this.period;
+    const q=origin+(Math.round(rel-phase)+phase)*this.period;
     if(this.loop)return this.loop.start+mod(q-this.loop.start,this.loop.end-this.loop.start);
     return clamp(q<0?q+this.period:q,0,this.duration);
+  }
+  follow(){
+    const target=correction(this,this.now);
+    if(target==null||Math.abs(this.rate-target)<.00015)return false;
+    this.speed(target);
+    return true;
   }
   sync(){
     if(!this.bpm||!this.partner.bpm)return false;

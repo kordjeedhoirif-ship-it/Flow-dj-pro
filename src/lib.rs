@@ -295,3 +295,44 @@ mod tests {
         assert!((estimate_bpm(&samples, 44100.0) - 120.0).abs() < 0.1);
     }
 }
+
+// Tiny spectral mask classifier. Each neuron stores its input weights followed
+// by its bias. Batching one spectrum per call avoids a JS/Wasm call per bin.
+fn layer<const N: usize>(input: &[f32], weights: &[f32], relu: bool) -> [f32; N] {
+    let mut result = [0.0; N];
+    for (out, row) in result.iter_mut().zip(weights.chunks_exact(input.len() + 1)) {
+        let v = input.iter().zip(row).fold(row[input.len()], |acc, (a, b)| acc + a * b);
+        *out = if relu { v.max(0.0) } else { v };
+    }
+    result
+}
+
+#[wasm_bindgen]
+pub fn infer_masks(features: &[f32], weights: &[f32]) -> Vec<f32> {
+    if weights.len() != 400 || features.len() % 8 != 0 {
+        return vec![];
+    }
+    let mut out = Vec::with_capacity(features.len() / 2);
+    for row in features.chunks_exact(8) {
+        let h1 = layer::<16>(row, &weights[..144], true);
+        let h2 = layer::<12>(&h1, &weights[144..348], true);
+        let logits = layer::<4>(&h2, &weights[348..], false);
+        let max = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+        let p = logits.map(|v| ((v - max) * 0.75).exp());
+        let sum: f32 = p.iter().sum();
+        out.extend(p.map(|v| v / sum));
+    }
+    out
+}
+
+#[test]
+fn masks_are_normalized_and_reject_bad_shapes() {
+    let mut weights = [0.0; 400];
+    weights[360] = 4.0;
+    let mask = infer_masks(&[0.0; 16], &weights);
+    assert_eq!(mask.len(), 8);
+    assert!(mask[0] > 0.8);
+    assert!((mask.iter().sum::<f32>() - 2.0).abs() < 1e-5);
+    assert!(infer_masks(&[1.0; 7], &weights).is_empty());
+    assert!(infer_masks(&[0.0; 8], &[]).is_empty());
+}

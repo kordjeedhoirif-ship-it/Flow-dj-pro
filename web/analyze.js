@@ -52,8 +52,8 @@ async function scan(buffer, process) {
       onsets[i + j] = rows[4 * j + 3];
     }
   }
-  const { bpm, offset, engine } = await process('tempo', onsets);
-  return { bpm, offset, peaks, low, high, engine };
+  const { bpm, offset, key, engine } = await process('tempo', onsets.slice());
+  return { bpm, offset, key, onsets, peaks, low, high, engine };
 }
 
 export async function analyze(buffer) {
