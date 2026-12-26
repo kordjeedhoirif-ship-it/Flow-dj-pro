@@ -169,7 +169,7 @@ class Deck {
       const c=this.mix.ctx;
       this.mix.module ||= (async()=>{
         try{
-          await c.audioWorklet.addModule(new URL('./keylock.js',import.meta.url).href);
+          await Promise.race([c.audioWorklet.addModule(new URL('./keylock.js',import.meta.url).href),new Promise((_,reject)=>setTimeout(()=>reject(Error('Worklet timeout')),1500))]);
           return true;
         }catch(error){
           console.warn('Key Lock fallback',error);

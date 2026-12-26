@@ -373,7 +373,7 @@ function tempoPanel(d){
   }
   showLock();
   lock.onclick=async()=>{
-    lock.disabled=true;
+    lock.disabled=true;lock.textContent='Activation…';
     try{await d.toggleKey();showLock()}
     catch(err){console.error(err);notify('Key Lock indisponible. Vérifie ta connexion et ton navigateur.')}
     finally{lock.disabled=false}
