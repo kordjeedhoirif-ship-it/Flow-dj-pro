@@ -18,7 +18,13 @@ jobs:
           node-version: '24'
       - run: node --test tests/*.mjs
       - run: cargo test
+      - uses: actions/cache@v4
+        id: pack
+        with:
+          path: ~/.cargo/bin/wasm-pack
+          key: wasm-pack-${{ runner.os }}-v1
       - run: cargo install wasm-pack --locked
+        if: steps.pack.outputs.cache-hit != 'true'
       - run: wasm-pack build --release --target web --out-dir web/pkg
       - name: Verify the two decks in Chrome
         run: |
@@ -39,6 +45,29 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
+  webkit:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: flow-check
+      - name: Verify touch controls in WebKit
+        run: |
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          ./node_modules/.bin/playwright-core install --with-deps webkit
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory web &
+          trap 'kill $!' EXIT
+          node tests/webkit.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webkit-check
+          path: screens/touch-*.png
+          retention-days: 5
   deploy:
     needs: build
     runs-on: ubuntu-latest

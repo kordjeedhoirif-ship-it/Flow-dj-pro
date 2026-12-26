@@ -6,7 +6,7 @@ const $=(s,node=document)=>node.querySelector(s);
 const $$=(s,node=document)=>Array.from(node.querySelectorAll(s));
 const mix=new Mixer(), decks=mix.decks;
 const modal=$('#modal'),body=$('#body'),toast=$('#toast');
-const letters='AB', mobile=matchMedia('(max-width:760px)');
+const letters='AB', mobile=matchMedia('(max-width:629px), (max-width:760px) and (min-height:521px)');
 const loops=[.25,.5,1,2,4,8,16,32], jumps=[-16,-8,-4,-1,1,4,8,16];
 const demos=[
   {id:'azul',title:'Mirage Azul',artist:'Flow · Afro House',bpm:120,offset:0},
@@ -30,8 +30,12 @@ function panel(title,html,d){
   if(!modal.open)modal.showModal();
   modal.scrollTop=0;
 }
-modal.onclick=e=>{if(e.target===modal&&e.clientX<modal.getBoundingClientRect().left)modal.close()};
-modal.onclose=()=>{toast.hidden=true;document.body.append(toast);body.replaceChildren()};
+modal.onclick=e=>{
+  if(e.target!==modal)return;
+  const r=modal.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close();
+};
+modal.onclose=()=>{if(modal.open)return;toast.hidden=true;document.body.append(toast);body.replaceChildren()};
 const uiFor=el=>decks[letters.indexOf(el.closest('[data-for]')?.dataset.for)];
 const toggle=(el,on)=>{el.classList.toggle('on',on);el.setAttribute('aria-pressed',String(on))};
 function save(d){
@@ -198,7 +202,7 @@ function initDeck(d){
   d.padEls=$$('.pads button',root);
   d.over=$('canvas',head);d.waveform=$('.wave.'+l+' canvas');
   d.rotor=$('.rotor',root);d.clock=$('.timer',head);
-  d.meter=$('.fader.'+l+' .meter i');
+  d.meter=$('.fader.'+l+' .meter i');d.mobileMeter=$('.channel .meter i',root);
   d.playEl=$('.play',root);
   d.file=$('input',head);
   d.job=0;d.mode='hot';d.bank=0;
@@ -226,7 +230,7 @@ function initDeck(d){
     };
     b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>clearTimeout(clear);
     b.onclick=e=>{
-      if(!long||e.detail===0)usePad(d,+b.dataset.index,e.shiftKey);
+      if(!long)usePad(d,+b.dataset.index,e.shiftKey);
       long=false;
     };
   });
@@ -479,7 +483,7 @@ async function run(action,d){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button[data-action]');
   if(b)run(b.dataset.action,uiFor(b)).catch(error=>notify(error.message));
-  if(e.target===modal&&e.clientY<modal.getBoundingClientRect().top)modal.close();
+
 });
 document.addEventListener('keydown',async e=>{
   if(modal.open||e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target.matches('input,select,textarea'))return;
@@ -508,7 +512,10 @@ function render(){
       d.playEl.setAttribute('aria-label',(d.playing?'Pause':'Lecture')+' platine '+d.letter);
       toggle($('.sync',d.root),d.link);
     }
-    if(d.level)d.meter.style.height=(100-100*d.level.read())+'%';
+    if(d.level){
+      const db=Math.round(100-100*d.level.read());
+      if(db!==d.lastLevel){d.meter.style.height=db+'%';d.mobileMeter.style.height=db+'%';d.lastLevel=db}
+    }
     if(!(dirty||d.playing||changed))continue;
     const p=d.position(),t=remaining?d.duration-p:p;
     d.clock.textContent=(remaining?'−':'')+timecode(t)+'.'+Math.floor(t*10)%10;
@@ -528,4 +535,13 @@ size();render();
 $('#state').textContent='Audio local';
 mix.rust().then(()=>$('#state').textContent=mix.runtime);
 decks.forEach((d,i)=>load(d,demos[i]));
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&window.isSecureContext){
+  navigator.serviceWorker.register('./sw.js').then(reg=>{
+    const notice=()=>notify('Mise à jour prête. Ferme les onglets Flow DJ et rouvre l’application.');
+    if(reg.waiting)notice();
+    reg.addEventListener('updatefound',()=>{
+      const worker=reg.installing;
+      worker?.addEventListener('statechange',()=>{if(worker.state==='installed'&&navigator.serviceWorker.controller)notice()});
+    });
+  }).catch(()=>{});
+}

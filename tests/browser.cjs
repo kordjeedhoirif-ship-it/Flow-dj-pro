@@ -18,7 +18,7 @@ const fs = require('node:fs/promises');
     const act=(root,k)=>root.locator('[data-action='+k+']:visible').first().click();
     await page.goto('http://127.0.0.1:8765/');
     await page.waitForFunction(()=>[...document.querySelectorAll('.artist')].every(x=>x.textContent.startsWith('Flow ·')));
-    for(const [w,h] of [[390,844],[375,667],[844,390],[1366,840]]){
+    for(const [w,h] of [[390,844],[375,667],[667,375],[844,390],[1366,840]]){
       await page.setViewportSize({width:w,height:h});
       await page.waitForFunction(()=>document.querySelector('.overview').width>0);
       await page.screenshot({path:'screens/flow-'+w+'.png',fullPage:true});
@@ -65,6 +65,18 @@ const fs = require('node:fs/promises');
     await qa('input[type=search]').fill('mirage');
     assert.equal(await qa('.trackItem').count(),1);
     await act(page,'close');
+    // On first install the worker claims this tab. The next reload must work
+    // with an offline browser, including both locally cached examples.
+    await page.waitForFunction(()=>navigator.serviceWorker.controller);
+    await page.context().setOffline(true);
+    await page.reload();
+    await page.waitForFunction(()=>[...document.querySelectorAll('.artist')].every(x=>x.textContent.startsWith('Flow ·')));
+    console.log('Offline restart:',await qa('#state').textContent());
+    if(process.env.REQUIRE_RUST)assert.match(await qa('#state').textContent(),/Rust/);
+    await act(A,'play');
+    await page.waitForFunction(()=>parseFloat(document.querySelector('.channel .meter i').style.height)<95);
+    await act(A,'play');
+    console.log('Offline playback OK');
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

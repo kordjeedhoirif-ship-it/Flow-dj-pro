@@ -185,7 +185,7 @@ dialog::backdrop{background:#030408ac;backdrop-filter:blur(5px)}
 #body .trackItem button{padding:8px 11px;color:var(--c)}
 #toast,noscript{position:fixed;left:50%;bottom:max(28px,env(safe-area-inset-bottom));transform:translateX(-50%);border:1px solid #545b66;background:#252931;color:#fff;box-shadow:0 4px 20px #0008;z-index:10;padding:10px 16px;border-radius:10px;text-align:center;font-size:14px;max-width:90vw;width:max-content;pointer-events:none}
 #toast.in{position:sticky;bottom:10px;display:block;left:0;transform:none;margin:0 auto}
-@media(min-width:761px) and (max-width:1050px){
+@media(min-width:761px) and (max-width:1050px), (min-width:630px) and (max-width:760px) and (max-height:520px){
  .console{grid-template-columns:minmax(0,1fr) 22% minmax(0,1fr)}
  .deck{padding-inline:3%}
  #mixer{padding-inline:6%}
@@ -204,14 +204,15 @@ dialog::backdrop{background:#030408ac;backdrop-filter:blur(5px)}
  .track{gap:0 8px}
  .bpm{min-width:55px}
 }
-@media (min-width:761px) and (max-height:620px){
- #board{min-height:385px;grid-template-rows:38px minmax(0,1fr)}
+@media (min-width:761px) and (max-height:620px), (min-width:630px) and (max-width:760px) and (max-height:520px){
+ #board{min-height:320px;grid-template-rows:38px minmax(0,1fr)}
+ .xf .rail{height:37px}
  main{grid-template-rows:51px 19vh 1fr}
  .track{grid-template-rows:1fr;padding-block:2px}
  .cover{height:36px}
  .name strong{font-size:14px}
  .sub{font-size:10px;margin-top:1px}
- .overview,footer,.mixhead,.master,.pads small,.modes button[data-action=loops]{display:none}
+ .overview,footer,.mixhead,.master,.pads small{display:none}
  .deck{grid-template-rows:1fr 26px 18vh;gap:6px;padding-block:6px}
  .console{grid-template-rows:1fr 39px}
  #mixer{grid-template-rows:1fr 31%;padding-top:2px}
@@ -223,8 +224,8 @@ dialog::backdrop{background:#030408ac;backdrop-filter:blur(5px)}
  .scale{font-size:7px}
  .xf .rail input[type=range]{--h:28px}
 }
-@media(max-width:760px){
- #board{grid-template-rows:48px minmax(0,1fr);min-height:600px;max-width:600px}
+@media(max-width:629px), (max-width:760px) and (min-height:521px){
+ #board{grid-template-rows:48px minmax(0,1fr);min-height:565px;max-width:600px}
  header{gap:6px;padding:0 3%}
  .brand{font-size:18px;gap:5px}
  .brand em{font-size:8px;padding:1px 3px}
@@ -242,11 +243,12 @@ dialog::backdrop{background:#030408ac;backdrop-filter:blur(5px)}
  .cover{height:35px}
  .name .id,.artist{display:none}
  .name strong{font-size:clamp(12px,3.8vw,18px)}
- .bpm{position:absolute;left:calc(5% + 43px);bottom:calc(25% + 7px);align-items:baseline;gap:2px;min-width:auto;flex-flow:row}
+ .bpm{position:absolute;left:calc(5% + 43px);top:calc(50% - 8px);padding:3px 0;align-items:baseline;gap:2px;min-width:auto;flex-flow:row}
  .bpm strong{font-size:14px}
  .bpm small{font-size:8px;letter-spacing:0}
  .sub{justify-content:flex-end;height:15px;margin-top:4px}
  .timer{font-size:10px}
+ .sub{padding-top:2px}
  .overview{height:20px}
  .wave b{left:6px;font-size:10px;padding:3px 4px}
  .zoom{gap:8px}
@@ -264,11 +266,11 @@ dialog::backdrop{background:#030408ac;backdrop-filter:blur(5px)}
  .B .play,.B .cue{left:auto;right:0}
  .B .sync,.B .mobloop{right:auto;left:0}
  .transport .play .icon{width:46%;height:46%}
- .disc{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(78cqw,68cqh);box-shadow:0 0 0 2px #0e1013,0 0 0 3px #50535a,0 4px 9px #0009}
+ .disc{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(84cqw,66cqh);box-shadow:0 0 0 2px #0e1013,0 0 0 3px #50535a,0 4px 9px #0009}
  .disc:before{border-width:1px}
  .rotor:before{width:2px;left:calc(50% - 1px)}
  .eqMobile,.mobloop{display:flex;color:#dfe3ec}
- .eqMobile{left:calc(50% - 14%);width:28%;border-radius:28px;height:clamp(25px,13cqh,38px)}
+ .eqMobile{left:calc(50% - 14%);width:28%;border-radius:28px;height:clamp(25px,14cqh,38px)}
  .mobloop{flex-flow:column;gap:0;font:600 11px var(--mono)}
  .mobloop .icon{width:14px;height:14px}
  .performance{grid-template-columns:22% minmax(0,1fr);gap:6px}
@@ -302,3 +304,42 @@ dialog::backdrop{background:#030408ac;backdrop-filter:blur(5px)}
  .play,.cue{margin-left:-3px}
  .B .play,.B .cue{margin-right:-3px}
 }
+
+@media(min-width:630px) and (max-height:520px){
+ .modes button{font-size:9px}
+ .tools>button{font-size:11px}
+ .transport{gap:2px}
+ .tools .icon{height:13px;width:13px}
+ .disc{width:min(100%,92cqh)}
+ .rail input.vertical{--h:26px;--w:15px}
+ .scale{font-size:6px}
+ .eqgrid span{font-size:8px}
+ .pitch{gap:2px}
+ .percent{font-size:9px}
+ .faders{min-height:0}
+ .xf .rail input[type=range]{--w:17px}
+ .expand,.actions .record time,nav button span,.artist{display:none}
+ .name .id{width:16px;height:16px;font-size:10px}
+ .name{gap:5px}
+ nav{gap:4px}
+ nav button{width:32px}
+ .bpm strong{font-size:16px}
+ .bpm small{font-size:9px}
+ .track{gap:0 6px}
+ .track .sub{justify-content:flex-start}
+ .transport button{font-size:10px}
+ .transport .sync{font-size:9px}
+ .modes{gap:2px}
+}
+@media(min-width:630px) and (max-height:370px){
+ #board{grid-template-rows:34px minmax(0,1fr)}
+ .actions button,.actions .record{height:30px}
+ main{grid-template-rows:43px 16dvh 1fr}
+ .deck{grid-template-rows:minmax(0,1fr) 24px 17dvh;gap:4px}
+ .cover{height:30px}
+ .padsbox{grid-template-rows:16px 1fr}
+ .tools .group button:nth-child(2){font-size:11px}
+}
+.channel{position:relative}
+.channel .meter{position:absolute;right:-2px;top:31px;bottom:0;width:3px}
+.B .channel .meter{right:auto;left:-2px}
