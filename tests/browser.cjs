@@ -20,7 +20,7 @@ const fs = require('node:fs/promises');
     await page.waitForFunction(()=>[...document.querySelectorAll('.artist')].every(x=>x.textContent.startsWith('Flow ·')));
     for(const [w,h] of [[390,844],[375,667],[667,375],[844,390],[1366,840]]){
       await page.setViewportSize({width:w,height:h});
-      await page.waitForFunction(()=>document.querySelector('.overview').width>0);
+      await page.waitForFunction(()=>document.querySelector('.wave canvas').width===Math.floor(innerWidth*devicePixelRatio));
       await page.screenshot({path:'screens/flow-'+w+'.png',fullPage:true});
       const stats=await page.evaluate(()=>{
         const qs=s=>document.querySelector(s);
