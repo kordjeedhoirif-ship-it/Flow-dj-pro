@@ -1,3 +1,5 @@
+import {sections,colors} from './structure.js';
+import {slipPosition,startRoll,releaseRoll,exitFX} from './performance.js';
 import {crate,pinch} from './crate.js';
 import {connect,demucs} from './demucs.js';
 import {bank,pack,unpack,drawPart,cue,stopCue} from './studio.js';
@@ -80,6 +82,7 @@ function updateKey(d){
   badge.classList.toggle('match',compatible(key,playingKey(d.partner)));
 }
 function updateDrift(d){
+  if(d.wave)d.markers=preference("sections:"+d.item.id,null)||sections(d.wave,d.bpm,d.offset);
   d.drift=gridDrift(d.wave?.onsets,d.period,d.offset);
 }
 function refresh(d){
@@ -162,7 +165,7 @@ async function load(d,item){
     if(job!==d.job)return;
     if(d.playing){notify('Chargement annulé pour préserver la lecture.');return}
     const saved=restore(item);
-    d.load(decoded);d.firstBeat=saved?.firstBeat||0;d.phrase=saved?.phrase||16;
+    d.roll=null;d.markers=[];d.load(decoded);d.firstBeat=saved?.firstBeat||0;d.phrase=saved?.phrase||16;
     d.item=item;d.mode='hot';d.bank=0;d.loading=false;d.analyzing=true;
     d.partner.link=false;
     const art=item.file?'radial-gradient(circle at 30% 25%,var(--c),#1a2636 65%,#0d1016)':'url(media/'+item.id+'.svg)';
@@ -271,6 +274,10 @@ function initDeck(d){
   d.meter=$('.fader.'+l+' .meter i');d.mobileMeter=$('.channel .meter i',root);
   d.playEl=$('.play',root);
   d.file=$('input',head);
+  const map=document.createElement('button');
+  map.className='songMap';map.textContent='Plan';map.ariaLabel='Structure du titre '+l;
+  map.onclick=()=>structurePanel(d);
+  $('.name',head).append(map);
   d.samples=Array(8).fill(null);
   d.job=0;d.mode='hot';d.bank=0;
   d.file.onchange=()=>{
@@ -319,7 +326,7 @@ function initDeck(d){
   };
   pinch(d.waveform,()=>zoom,v=>{zoom=clamp(v,.44,5);dirty=true});
   for(const el of [d.disc,d.over,d.waveform]){
-    let pos,angle,x,was,rect,last,heard;
+    let pos,angle,x,was,rect,last,heard,slip;
     const radians=e=>Math.atan2(e.clientY-rect.top-rect.height/2,e.clientX-rect.left-rect.width/2);
     function follow(e){
       if(!d.buffer||el.pinching)return;
@@ -340,8 +347,8 @@ function initDeck(d){
       rect=el.getBoundingClientRect();angle=radians(e);x=e.clientX;
       was=d.playing;pos=d.position();last=e.timeStamp;heard=pos;
       if(el===d.disc&&d.buffer)mix.start().catch(()=>notify('Audio indisponible'));
-      d.stop();follow(e);
-    },follow,()=>{if(was)d.go(pos,true);refresh(d)});
+      slip=was&&d.slip&&el===d.disc?[pos,d.now]:null;d.stop();follow(e);
+    },follow,()=>{if(was){if(slip)pos=slipPosition(d,...slip);d.go(pos,!slip||pos>0)}refresh(d)});
   }
   refresh(d);
 }
@@ -647,12 +654,48 @@ function format(k,v){
 function slider(d,k,label,v,min=0,max=1){
   return '<label class="sliderRow" data-for="'+d.letter+'"><span>'+label+'</span><input type="range" min="'+min+'" max="'+max+'" step=".001" value="'+v+'" data-control="'+k+'"><output>'+format(k,v)+'</output></label>';
 }
+function structurePanel(d){
+  if(!d.wave)return notify('Attends la fin de l’analyse.');
+  panel('Structure · '+d.letter,'<small>Estimations par répétition et énergie. Touche un repère pour y aller. Place le curseur avant d’ouvrir ce menu pour ajouter ou déplacer un repère.</small><div id="mapRows"></div><h3>Ajouter au curseur</h3><div class="row" id="mapAdd"></div><button id="autoMap">Retrouver la détection automatique</button>',d);
+  function commit(){
+    d.markers.sort((a,b)=>a.time-b.time);persist('sections:'+d.item.id,d.markers);dirty=true;structurePanel(d);
+  }
+  function button(parent,text,fn){
+    const b=document.createElement('button');b.textContent=text;b.onclick=fn;parent.append(b);return b;
+  }
+  for(const m of d.markers){
+    const row=document.createElement('div');row.className='row';$('#mapRows').append(row);
+    button(row,timecode(m.time)+' '+m.name,()=>{d.go(m.time);refresh(d);modal.close()}).style.color=colors[m.name];
+    button(row,'Au curseur',()=>{m.time=d.position();commit()});
+    button(row,'×',()=>{d.markers=d.markers.filter(x=>x!==m);commit()}).ariaLabel='Retirer '+m.name;
+  }
+  for(const name of Object.keys(colors))button($('#mapAdd'),name,()=>{d.markers.push({name,time:d.position()});commit()});
+  $('#autoMap').onclick=()=>{persist('sections:'+d.item.id,null);updateDrift(d);dirty=true;structurePanel(d)};
+}
 function effects(d){
   panel('Effets et boucles · '+d.letter,
+    '<div class="row"><button id="slip">Slip Mode</button><button id="plan">Structure</button></div><h3>Beat Roll · maintenir en lecture</h3><div class="row">'+[.125,.25,.5,1].map((n,i)=>'<button data-roll="'+n+'">'+['⅛','¼','½','1'][i]+'</button>').join('')+'</div><div class="row"><button id="echoOut">Echo Out</button><button id="spin">Backspin</button><button id="brake">Vinyl Stop</button></div><small>Les trois sorties arrêtent la lecture. Slip conserve la progression pendant le scratch.</small>'+
     slider(d,'filter','Filtre',d.filter,-1)+slider(d,'echo','Écho',d.echo)+
     '<div class="row">'+[.25,.5,1].map((t,i)=>'<button data-delay="'+t+'" class="'+(t===d.echoTime?'selected':'')+'">'+['¼','½','1'][i]+' temps</button>').join('')+'</div>'+
     slider(d,'reverb','Réverb.',d.reverb)+'<button id="fxreset">Couper les effets</button>'+
     '<h3>Boucle en temps</h3><div class="row"><button id="shorter">÷ 2</button><button id="enableLoop"></button><button id="longer">× 2</button></div><div class="row"><button id="q">Quantification</button><button id="switch">Égaliseur</button></div><small>La quantification rapproche les nouveaux repères et le début des boucles du temps le plus proche.</small>',d);
+  $('#plan').onclick=()=>structurePanel(d);
+  $('#slip').classList.toggle('selected',!!d.slip);
+  $('#slip').onclick=e=>{d.slip=!d.slip;e.currentTarget.classList.toggle('selected',d.slip)};
+  for(const id of ['echoOut','spin','brake'])$('#'+id).onclick=()=>{
+    if(!exitFX(d,id))return notify('Lance une piste avec BPM, à distance des extrémités.');
+    modal.close();refresh(d);
+  };
+  for(const b of $$('[data-roll]',body)){
+    let held=false;
+    b.onpointerdown=e=>{
+      if(!startRoll(d,+b.dataset.roll))return notify('Lance la lecture avec BPM, sans boucle active.');
+      held=true;b.setPointerCapture(e.pointerId);b.classList.add('selected');refresh(d);
+    };
+    b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{
+      if(held){held=false;releaseRoll(d);b.classList.remove('selected');refresh(d)}
+    };
+  }
   const draw=()=>{
     $('#enableLoop').textContent=(d.loop?'Couper · ':'Activer · ')+d.beats;
     $('#enableLoop').classList.toggle('selected',!!d.loop);
@@ -837,7 +880,7 @@ function prefs(){
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
     '<div class="row"><button id="headphones">Préécoute casque</button></div>'+
     '<div class="row"><button id="gainAuto">Gain auto</button><button id="cut">Crossfader scratch</button></div><small>Le gain auto rapproche les niveaux moyens des deux titres. La courbe scratch ouvre chaque voie dès le bord du curseur.</small>'+
-    '<p>Flow DJ Pro · 5.5.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 5.6.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#gainAuto').classList.toggle('selected',mix.normalize);
   $('#cut').classList.toggle('selected',mix.curve==='cut');

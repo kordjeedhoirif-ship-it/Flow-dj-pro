@@ -27,6 +27,7 @@ export function compatible(a,b){
 // Collect pitch-class evidence in streaming 4 kHz stereo blocks. Use local
 // peaks, sub-bin interpolation and a per-window cap to limit loud transients.
 export function keyScanner(){
+  const signatures=[];
   const ring=[new Float32Array(N),new Float32Array(N)];
   const re=new Float32Array(N),im=new Float32Array(N),power=new Float64Array(720);
   const hist=new Float64Array(12),local=new Float64Array(12);
@@ -38,6 +39,10 @@ export function keyScanner(){
       im.fill(0);fft(re,im);
       for(let j=0;j<power.length;j++)power[j]+=re[j]*re[j]+im[j]*im[j];
     }
+    const shape=new Float32Array(24);
+    for(let i=64;i<704;i++)shape[Math.floor(24*Math.log(i/64)/Math.log(11))]+=Math.sqrt(power[i]);
+    const norm=Math.hypot(...shape)||1;
+    signatures.push(shape.map(v=>v/norm));
     let mass=0,total=0;
     for(let i=32;i<719;i++){
       const a=power[i-1],b=power[i],c=power[i+1];total+=b;
@@ -64,6 +69,7 @@ export function keyScanner(){
         }
       }
     },
+    signatures,
     finish(){
       if(count<4||hist.filter(x=>x>count*.045).length<3)return null;
       const norm=normalize(hist);

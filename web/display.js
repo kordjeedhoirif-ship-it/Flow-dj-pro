@@ -1,3 +1,4 @@
+import {colors as sectionColors} from './structure.js';
 // Both the overview and the stacked view use the actual sample peaks.
 export const pads=['#49caff','#b399ff','#ff7b99','#ffc65a','#68ebbd','#ff985b','#89a3ff','#d7ec6a'];
 export const timecode=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':');
@@ -131,6 +132,18 @@ export function paint(canvas,d,p,zoom,grid,overview=false,rgb=false) {
         g.fillStyle=major?'#ffffff':'#ffffff98';
         g.fillRect(x,h-(major?9:5),major?2:1,major?9:5);
       }
+    }
+  }
+  g.font='bold 10px sans-serif';
+  let last=-100;
+  for(const mark of d.markers||[]){
+    const x=Math.round(X(mark.time));
+    if(x<0||x>w)continue;
+    g.fillStyle=sectionColors[mark.name];g.fillRect(x,0,2,h);
+    if(overview)g.fillRect(x,0,5,4);
+    else if(x>last+3){
+      const size=g.measureText(mark.name).width+8;
+      g.fillRect(x,h-14,size,14);g.fillStyle='#0a1018';g.fillText(mark.name,x+4,h-3);last=x+size;
     }
   }
   d.cues.forEach((v,j)=>{

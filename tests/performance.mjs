@@ -71,3 +71,15 @@ test('phase follower handles local drift, ignores single outliers and bounds cha
   b.voice=null;assert.equal(correction(b,2),1);
   b.link=false;assert.equal(correction(b,2),null);
 });
+import {sections} from '../web/structure.js';
+import {slipPosition} from '../web/performance.js';
+test('silent sections stay empty and a rhythm return follows a break',()=>{
+  const peaks=new Float32Array(4000),low=peaks.slice();
+  const w={peaks,low,middle:peaks.slice(),onsets:peaks.slice()};
+  assert.deepEqual(sections(w,120),[]);
+  peaks.fill(.4);low.fill(.3);low.fill(.02,1000,2000);
+  assert.deepEqual(sections(w,120).map(x=>[x.name,x.time]),[['Intro',0],['Break',8],['Drop',16]]);
+});
+test('slip follows the transport clock',()=>{
+  assert.equal(slipPosition({duration:12,rate:1.5,now:5},2,3),5);
+});

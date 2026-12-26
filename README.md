@@ -1,6 +1,11 @@
-# Flow DJ Pro 5.5.0
+# Flow DJ Pro 5.6.0
 
 [Ouvrir les platines](https://kordjeedhoirif-ship-it.github.io/Flow-dj-pro/)
+ 
+**Plan** affiche les estimations de structure par platine. Intro correspond au premier signal, Break et Drop aux variations d’énergie et Refrain à une paire de passages similaires. Les marqueurs peuvent manquer ou être décalés. Corrige-les au curseur sans modifier les Hot Cues. La restauration automatique efface les corrections de structure.
+
+Dans le menu FX, maintiens Beat Roll puis relâche pour reprendre la progression normale. Slip Mode applique cette reprise au scratch. Echo Out, Backspin et Vinyl Stop sont des sorties synchronisées au tempo qui arrêtent la lecture.
+
  
 Dans Musique, + conserve une copie locale du titre dans ce navigateur et ✓ la retire. Tout garder copie les imports dans la limite du stockage disponible. Les favoris des titres épinglés persistent. Le menu BPM permet de choisir une longueur de phrase et son début manuel. Pince les ondes pour ajuster le zoom. Réglages propose le gain auto estimé sur le niveau moyen et une courbe scratch optionnelle.
 

@@ -58,9 +58,9 @@ async function scan(buffer, process) {
       peak=Math.max(peak,peaks[i+j]);
     }
   }
-  let { bpm, offset, key, engine } = await process('tempo', onsets.slice());
+  let { signatures, bpm, offset, key, engine } = await process('tempo', onsets.slice());
   if(!bpm&&(bpm=periodicTempo(onsets)))offset=phase(onsets,bpm);
-  return { gain:gainFor(Math.sqrt(power/(2*n)),peak), bpm, offset, key, onsets, peaks, low, middle, high, engine };
+  return { signatures, gain:gainFor(Math.sqrt(power/(2*n)),peak), bpm, offset, key, onsets, peaks, low, middle, high, engine };
 }
 
 export async function analyze(buffer) {

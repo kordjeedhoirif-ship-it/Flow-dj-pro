@@ -162,7 +162,7 @@ export async function createAnalyzer() {
     if (op === 'bands') tonal.add(data);
     if (op === 'bands') return dsp ? dsp.analyze_bands(data, state) : bands(data, state);
     const [bpm, offset] = dsp ? dsp.fit_tempo(data) : tempo(data);
-    return { bpm, offset, key:tonal.finish(), engine: dsp ? 'Rust' : 'JS' };
+    return { bpm, offset, signatures:tonal.signatures,key:tonal.finish(), engine: dsp ? 'Rust' : 'JS' };
   };
 }
 
