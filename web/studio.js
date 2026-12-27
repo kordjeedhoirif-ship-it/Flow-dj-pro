@@ -1,3 +1,4 @@
+import {decodeStem} from './storage.js';
 export async function bank(id,op,value){
   const db=await new Promise((ok,no)=>{
     const req=indexedDB.open('flow-stems',1);
@@ -19,8 +20,16 @@ export function pack(d){
 export async function unpack(data,buf){
   const parts=[];
   for(const channels of data.parts){
+    if(data.format&&data.n!==buf.length)throw Error('Durée différente');
+    if(data.format==='AAC 256'){parts.push(await decodeStem(channels[0],buf.length,data.scale));continue}
     const part=new AudioBuffer({length:buf.length,numberOfChannels:channels.length,sampleRate:buf.sampleRate});
     for(const [j,blob] of channels.entries()){
+      if(data.format==='PCM 16'){
+        const pcm=new Int16Array(await blob.arrayBuffer()),out=part.getChannelData(j);
+        if(pcm.length!==out.length)throw Error('Durée différente');
+        for(let i=0;i<out.length;i++)out[i]=pcm[i]/(32767*data.scale);
+        continue;
+      }
       if(blob.size!==buf.length*4)throw Error('Longueur différente');
       part.copyToChannel(new Float32Array(await blob.arrayBuffer()),j);
     }

@@ -1,3 +1,4 @@
+import {compact} from './storage.js';
 import {blend} from './quality.js';
 import {sections,colors} from './structure.js';
 import {slipPosition,startRoll,releaseRoll,exitFX} from './performance.js';
@@ -171,7 +172,7 @@ async function retain(item){
 }
 async function keepHT(item,parts){
   await retain(item);
-  await bank(htKey(item.id),'add',{...pack({parts,estimated:false}),engine:'HTDemucs'});
+  await bank(htKey(item.id),'add',await compact(parts));
   item.ht=true;
   if(item.file)await remember(item);
 }
@@ -462,7 +463,7 @@ function stemPanel(d,initialQueue=null,automatic=false){
     '<h3>Demucs Mobile · bêta</h3><p>4 pistes stéréo · 6 min maximum. Usage personnel et recherche uniquement. Premier téléchargement depuis npm ≈ 110 Mo avec le moteur. Le morceau reste sur cet appareil. Garde cette page ouverte, ferme la fenêtre pour annuler.</p>'+
     '<label><input id="hq" type="checkbox"> Haute qualité · expérimental</label><p>Fondu sur 2 s et filtrage des voix, du kick et de la basse. Calcul plus long.</p>'+
     '<label><input id="saveAI" type="checkbox"> Sauvegarder automatiquement les nouvelles séparations Demucs</label>'+
-    '<button id="batchAI">Préparer plusieurs titres</button><input id="batchFiles" type="file" accept="audio/*" multiple hidden><small>La série sauvegarde chaque titre sur cet appareil sans remplacer les copies existantes. Charge ensuite le titre depuis la bibliothèque. Prévois environ 85 Mo par minute de musique.</small>'+
+    '<button id="batchAI">Préparer plusieurs titres</button><input id="batchFiles" type="file" accept="audio/*" multiple hidden><small>La série sauvegarde chaque titre sur cet appareil sans remplacer les copies existantes. Charge ensuite le titre depuis la bibliothèque. Stockage par minute · AAC ≈ 8 Mo si compatible, sinon PCM 16 bits ≈ 42 Mo.</small>'+
     '<button id="mobileAI" class="primary">Préparer avec Demucs</button><p id="mobileProgress" role="log" aria-live="polite"></p>'+
     '<label><input id="autoMobile" type="checkbox"> HTDemucs au premier import · platines en pause</label><br><label><input id="ecoMobile" type="checkbox"> Économie de batterie · moteur léger</label>'+
     '<h3>Demucs · HTDemucs</h3><div id="demucsBox"><p>Sur ordinateur, lance la version locale pour séparer les quatre pistes avec Demucs.</p><a href="https://github.com/kordjeedhoirif-ship-it/Flow-dj-pro#demucs" target="_blank" rel="noopener">Installer sur ordinateur</a></div>'+
@@ -500,7 +501,7 @@ function stemPanel(d,initialQueue=null,automatic=false){
       const button=e.currentTarget;
       if(!forget.hidden&&!confirm('Remplacer la copie locale des stems ?'))return;
       button.disabled=true;
-      try{await retain(track);if(d.root.dataset.separator==='HTDemucs'&&!d.estimated){await bank(htKey(id),'put',{...pack(d),engine:'HTDemucs'});track.ht=true;if(track.kept)await remember(track)}else await bank(id,'put',pack(d));stored(true);button.textContent='Sauvegarde terminée'}
+      try{await retain(track);if(d.root.dataset.separator==='HTDemucs'&&!d.estimated){await bank(htKey(id),'put',await compact(d.parts));track.ht=true;if(track.kept)await remember(track)}else await bank(id,'put',pack(d));stored(true);button.textContent='Sauvegarde terminée'}
       catch{notify('Stockage indisponible ou espace insuffisant.')}
       finally{button.disabled=false}
     };
@@ -635,6 +636,7 @@ function stemPanel(d,initialQueue=null,automatic=false){
       if(stopped)throw Error();
       const parts=await split(source,label);
       if(stopped)throw Error();
+      status(label+' · compression et vérification…');
       await keepHT(item,parts);
       if(item.id===id)stored(true);
       return 'sauvegardé';
@@ -680,7 +682,7 @@ function stemPanel(d,initialQueue=null,automatic=false){
       if(save){
         try{
           if(await savedHT(id))msg+=' · copie existante conservée';
-          else if(!stopped){await keepHT(track,result);msg+=' · sauvegardées'}
+          else if(!stopped){status('Compression et vérification…');await keepHT(track,result);msg+=' · sauvegardées'}
         }catch{msg+=' · sauvegarde impossible'}
       }
       if(stopped||d.buffer!==buf)return;
@@ -1132,6 +1134,57 @@ const openMidi=midiLearn({panel,body,modal,notify,start:()=>mix.start(),invoke:a
   setBand(d,cmd,cmd==='filter'?v*2-1:v);
 }});
 
+async function storagePanel(){
+  panel('Stockage des stems','<p id="space">Calcul…</p><p>Supprimer les stems conserve le morceau original. Sa prochaine préparation nécessitera un nouveau calcul.</p><div id="storedTracks"></div>');
+  const list=$('#storedTracks'),space=$('#space');
+  const mb=n=>(n/1e6).toFixed(1)+' Mo';
+  try{
+    const keys=await bank(null,'getAllKeys');
+    let total=0;
+    for(const key of keys){
+      if(!list.isConnected)return;
+      if(key.startsWith('analysis510:'))continue;
+      const data=await bank(key,'get');
+      if(!data?.parts)continue;
+      const id=key.replace(/^htdemucs:/,''),item=library.find(t=>t.id===id);
+      const size=data.parts.flat().reduce((s,b)=>s+b.size,0);
+      total+=size;
+      const row=document.createElement('p'),remove=document.createElement('button');
+      const name=item?.title||id.split('|')[0];
+      row.textContent=name+' · '+(data.format||'PCM 32')+' · '+mb(size)+' ';
+      remove.textContent='Supprimer';
+      remove.onclick=async()=>{
+        if(!confirm('Supprimer ces stems pour '+name+' ?'))return;
+        try{
+          await bank(key,'delete');
+          if(item){item.ht=!!await savedHT(id);if(item.kept)await remember(item)}
+          if(list.isConnected)storagePanel();
+        }catch{notify('Suppression impossible')}
+      };
+      row.append(remove);list.append(row);
+      if(!data.format&&data.engine==='HTDemucs'&&!data.estimated&&data.parts.every(a=>a.length===2)){
+        const convert=document.createElement('button');convert.textContent='Compresser';
+        convert.onclick=async()=>{
+          if(decks.some(d=>d.playing||d.worker))return notify('Mets les platines en pause.');
+          if(!confirm('Remplacer cette copie par une version compressée ? Le fichier original reste intact.'))return;
+          convert.disabled=remove.disabled=true;convert.textContent='Compression…';
+          try{
+            const raw=await bank(key,'get');
+            const parts=await unpack(raw,{length:raw.parts[0][0].size/4,sampleRate:44100});
+            const small=await compact(parts);
+            if(!list.isConnected)return;
+            await bank(key,'put',small);storagePanel();
+          }catch{convert.disabled=remove.disabled=false;convert.textContent='Réessayer';notify('Compression impossible · copie conservée')}
+        };
+        row.append(convert);
+      }
+    }
+    const estimate=await navigator.storage?.estimate?.().catch(()=>null);
+    space.textContent='Stems · '+mb(total)+(estimate?.quota?' · Disponible estimé pour ce site · '+mb(Math.max(0,estimate.quota-estimate.usage)):'');
+    if(!list.children.length)list.textContent='Aucun stem enregistré.';
+  }catch{space.textContent='Stockage inaccessible'}
+}
+
 function prefs(){
   panel('Réglages',slider(decks[0],'master','Master',mix.master)+
     '<div class="row"><button id="grid">Grille rythmique</button><button id="remain">Temps restant</button></div>'+
@@ -1141,11 +1194,13 @@ function prefs(){
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
     '<div class="row"><button id="headphones">Préécoute casque</button></div>'+
     '<div class="row"><button id="cut">Crossfader scratch</button></div>'+
+    '<button id="manageStorage">Stockage des stems</button>'+
     '<h3>Volume des morceaux</h3><button id="gainAuto">Normalisation · −14 LUFS</button>'+
     '<p id="measured"></p><label class="sliderRow"><span>Compression</span><input id="levelAmount" type="range" min="0" max="100" step="5" value="'+Math.round(mix.compression*100)+'"><output></output></label>'+
     '<small>La normalisation équilibre les titres après analyse. La compression rapproche les passages faibles et forts en préservant les silences. 0 % la désactive. Les faders restent manuels.</small>'+
-    '<p>Flow DJ Pro · 5.10.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 5.11.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
+  $('#manageStorage').onclick=storagePanel;
   const amount=$('#levelAmount'),auto=$('#gainAuto');
   function levels(){
     auto.classList.toggle('selected',mix.normalize);
