@@ -200,6 +200,7 @@ const fs = require('node:fs/promises');
       await page.locator('#original').click();
     }
     await act(A,'stems');
+    await qa('.stemFile input').first().waitFor({state:'attached'});
     for(const input of await qa('.stemFile input').all())await input.setInputFiles(path.resolve('web/media/sol.mp3'));
     await qa('#combine').click();
     await page.waitForSelector('dialog',{state:'hidden'});
@@ -264,7 +265,7 @@ const fs = require('node:fs/promises');
     await page.setViewportSize({width:390,height:844});
     await page.locator('.dock button').last().click();
     await qa('#only').click();
-    await qa('.trackItem strong').click();
+    await qa('.trackItem [role=button]').click();
     await page.waitForSelector('.deck.A .play.on');
     await page.locator('.dock button').last().click();
     page.once('dialog',dialog=>dialog.accept());

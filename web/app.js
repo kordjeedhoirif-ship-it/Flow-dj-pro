@@ -890,7 +890,7 @@ function showLibrary(){
       $('strong',row).textContent=t.title;
       $('small',row).textContent=(t.ht?'HTDemucs ✓ · ':'')+t.artist+(t.detected||t.bpm?' · '+(t.detected||t.bpm)+' BPM':'')+(t.key?' · '+t.key.code+' '+t.key.name:'detectedKey' in t?' · ?':'');
       const title=row.firstElementChild;
-      title.tabIndex=0;title.setAttribute('role','button');title.setAttribute('aria-label','Écouter '+t.title);
+      title.style.cssText='min-height:44px;cursor:pointer;display:flex;flex-direction:column;justify-content:center;line-height:20px';for(const el of title.children)el.style.minHeight='20px';title.tabIndex=0;title.setAttribute('role','button');title.setAttribute('aria-label','Écouter '+t.title);
       title.onclick=()=>{
         const d=decks.find(x=>x.item===t&&!x.loading)||decks.find(x=>!x.playing&&!x.loading);
         if(!d)return notify('Mets une platine en pause pour écouter ce titre.');
@@ -901,7 +901,7 @@ function showLibrary(){
       title.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();e.stopPropagation();title.click()}};
       if(t.file){
         const pin=document.createElement('button'),star=document.createElement('button');
-        pin.textContent='×';pin.ariaLabel='Retirer la copie';pin.title='Retirer '+t.title+' de Flow DJ';pin.style.color='#ff8585';
+        pin.textContent='×';pin.ariaLabel='Retirer la copie';pin.title='Retirer '+t.title+' de Flow DJ';pin.style.cssText='color:#ff8585;min-width:36px;font-size:20px';
         star.textContent=t.star?'★':'☆';star.ariaLabel='Favori';
         pin.onclick=async()=>{
           if(decks.some(d=>d.loading||d.worker||d.restoring))return notify('Attends la fin du chargement.');
