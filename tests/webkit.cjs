@@ -49,13 +49,21 @@ const assert = require('node:assert/strict');
       await pads.nth(7).tap();
       assert.equal(await A.locator('.pads button.set').count(),0);
       await tap(A,'stems');
+      await pads.first().tap();
+      assert.equal(await page.locator('dialog[open]').count(),0);
+      const manage=async()=>{
+        await page.locator('.dock button').last().tap();
+        await page.locator('#stemScan').tap();
+        await page.locator('#stemChoices button').first().tap();
+      };
+      await manage();
       await page.locator('#estimate').tap();
       await page.waitForSelector('dialog',{state:'hidden'});
       await pads.nth(0).tap();
       assert.equal(await pads.nth(0).getAttribute('aria-pressed'),'false');
       await pads.nth(5).tap();
       assert.equal(await pads.nth(5).getAttribute('aria-pressed'),'true');
-      await tap(A,'stems');
+      await manage();
       await page.locator('#original').tap();
     }
       await page.setViewportSize({width:844,height:390});
