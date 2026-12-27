@@ -1,3 +1,4 @@
+import {blend} from './quality.js';
 import {sections,colors} from './structure.js';
 import {slipPosition,startRoll,releaseRoll,exitFX} from './performance.js';
 import {crate,pinch} from './crate.js';
@@ -402,8 +403,11 @@ function stemPanel(d){
     '<p>Voix, batterie, basse et autres instruments. Rangée du haut pour activer ou couper, rangée du bas pour écouter en solo.</p>'+
     '<div class="row"><button id="recover" hidden>Restaurer les stems</button><button id="forget" hidden>Oublier la copie</button></div>'+
     (ready?'<div class="row"><button id="storeParts">Sauvegarder sur cet appareil</button></div><h3>Mixage par piste</h3>'+names.map((name,i)=>'<canvas class="stemWave" data-part="'+i+'" aria-label="'+name+'"></canvas><label class="sliderRow"><span>'+name+'</span><input type="range" min="0" max="100" data-level="'+i+'" value="'+Math.round(d.levels[i]*100)+'"><output>'+Math.round(d.levels[i]*100)+'%</output></label><div class="stemKnobs">'+['tone','send'].map((k,j)=>'<label>'+(j?'Écho':'Filtre')+'<input type="range" min="0" max="100" value="'+Math.round(d[k][i]*100)+'" data-stemfx="'+k+'" data-part="'+i+'"></label>').join('')+'</div>').join('')+
-    '<div class="row"><button id="resetParts">Réinitialiser</button><button id="resumeParts">Afficher les pads</button><button id="original">Mix original</button></div><h3>Exporter une piste WAV</h3><small>Audio brut avant réglage du volume et des effets.</small><div class="row">'+names.map((n,i)=>'<button data-wav="'+i+'">'+n+'</button>').join('')+'</div>':'')+
+    '<div class="row"><button id="resetParts">Réinitialiser</button><button id="resumeParts">Afficher les pads</button><button id="original">Mix original</button></div><h3>Exporter une piste WAV</h3><small>Gain commun aux quatre WAV pour éviter la saturation. Export avant effets.</small><div class="row">'+names.map((n,i)=>'<button data-wav="'+i+'">'+n+'</button>').join('')+'</div>':'')+
     '<h3>Demucs Mobile · bêta</h3><p>4 pistes stéréo · 6 min maximum. Usage personnel et recherche uniquement. Premier téléchargement depuis npm ≈ 110 Mo avec le moteur. Le morceau reste sur cet appareil. Garde cette page ouverte, ferme la fenêtre pour annuler.</p>'+
+    '<label><input id="hq" type="checkbox"> Haute qualité · expérimental</label><p>Fondu sur 2 s et filtrage des voix, du kick et de la basse. Calcul plus long.</p>'+
+    '<label><input id="saveAI" type="checkbox"> Sauvegarder automatiquement les nouvelles séparations Demucs</label>'+
+    '<button id="batchAI">Préparer plusieurs titres</button><input id="batchFiles" type="file" accept="audio/*" multiple hidden><small>La série sauvegarde chaque titre sur cet appareil sans remplacer les copies existantes. Recharge le même fichier puis touche Restaurer les stems. Prévois environ 85 Mo par minute de musique.</small>'+
     '<button id="mobileAI" class="primary">Préparer avec Demucs</button><p id="mobileProgress" role="log" aria-live="polite"></p>'+
     '<label><input id="autoMobile" type="checkbox"> Préparer à l’import si les platines sont en pause</label><br><label><input id="ecoMobile" type="checkbox"> Économie de batterie · moteur léger</label>'+
     '<h3>Demucs · HTDemucs</h3><div id="demucsBox"><p>Sur ordinateur, lance la version locale pour séparer les quatre pistes avec Demucs.</p><a href="https://github.com/kordjeedhoirif-ship-it/Flow-dj-pro#demucs" target="_blank" rel="noopener">Installer sur ordinateur</a></div>'+
@@ -433,7 +437,7 @@ function stemPanel(d){
     busy();
     try{
       const data=await bank(id,'get'),parts=await unpack(data,buf);
-      if(info.isConnected&&modal.open){delete d.root.dataset.separator;install(parts,data.estimated)}
+      if(info.isConnected&&modal.open){d.root.dataset.separator=data.engine||'';install(parts,data.estimated)}
     }catch{fail('Copie indisponible sur cet appareil.')}
   };
   if(ready){
@@ -492,71 +496,123 @@ function stemPanel(d){
   auto.onchange=()=>persist('autoMobile',auto.checked);
   eco.onchange=()=>persist('ecoMobile',eco.checked);
   mobile.disabled=buf.duration>360;
-  mobile.onclick=()=>{
+  const hq=$('#hq'),saveAI=$('#saveAI'),batch=$('#batchAI');
+  for(const field of [hq,saveAI]){
+    field.checked=preference(field.id,false);
+    field.onchange=()=>persist(field.id,field.checked);
+  }
+  batch.onclick=()=>$('#batchFiles').click();
+  $('#batchFiles').onchange=e=>{
+    const items=[...new Set(Array.from(e.target.files,itemFrom))];
+    e.target.value='';
+    if(items.length)prepare(items);
+  };
+  mobile.onclick=()=>prepare(null);
+  async function prepare(queue){
     if(decks.some(x=>x.playing||x.worker))return notify('Mets les platines en pause et termine les analyses en cours.');
-    if(eco.checked)return $('#estimate').click();
+    if(eco.checked)return queue?notify('Désactive le mode économie pour le traitement en série.') : $('#estimate').click();
+    const high=hq.checked,save=saveAI.checked;
     busy();info.textContent='';
-    let worker,parts,pos=0,start,watch;
-    const valid=()=>info.isConnected&&modal.open&&d.buffer===buf&&worker===d.worker;
-    const cleanup=()=>{
-      clearTimeout(watch);worker?.terminate();parts=null;
+    const status=msg=>{progress.textContent=msg};
+    let worker;try{worker=d.worker=new Worker('./mobile-worker.js',{type:'module'})}catch{return fail('Moteur indisponible sur cet appareil.')}
+    let stopped=false,rejectPending,timer;
+    const stop=()=>{
+      stopped=true;clearTimeout(timer);worker.terminate();
       if(worker===d.worker)d.worker=null;
-      modal.removeEventListener('close',cleanup);
+      modal.removeEventListener('close',stop);
+      rejectPending?.(Error('Annulé'));
     };
-    const fallback=()=>{
-      if(!info.isConnected||!modal.open||buf!==d.buffer)return cleanup();
-      cleanup();persist('autoMobile',false);auto.checked=false;
-      progress.textContent='Demucs indisponible · passage au moteur léger.';
-      fail('Demucs indisponible · séparation rapide');
-      $('#estimate').click();
-    };
-    const segment=343980,overlap=22050;
-    function next(){
-      const n=Math.min(segment,buf.length-pos);
-      const channels=[0,buf.numberOfChannels-1].map(k=>{
-        const a=new Float32Array(n);buf.copyFromChannel(a,k,pos);return a;
+    modal.addEventListener('close',stop,{once:true});
+    function ask(data,transfer=[]){
+      return new Promise((ok,no)=>{
+        if(stopped)return no(Error('Annulé'));
+        rejectPending=no;
+        timer=setTimeout(()=>no(Error('Délai dépassé')),240000);
+        worker.onerror=()=>no(Error('Moteur indisponible'));
+        worker.onmessage=({data:r})=>{
+          if(r.message)return status(r.message);
+          clearTimeout(timer);rejectPending=null;
+          if(r.error)no(Error('Demucs indisponible'));else ok(r.parts);
+        };
+        worker.postMessage(data,transfer);
       });
-      worker.postMessage({channels},channels.map(x=>x.buffer));
-      watch=setTimeout(fallback,180000);
+    }
+    async function split(source,label){
+      const size=343980,overlap=high?88200:22050,start=performance.now();
+      let pos=0,parts;
+      while(pos<source.length){
+        const n=Math.min(size,source.length-pos);
+        const channels=[0,source.numberOfChannels-1].map(k=>{
+          const a=new Float32Array(n);source.copyFromChannel(a,k,pos);return a;
+        });
+        if(!pos)status(label+' · premier segment…');
+        const block=await ask({channels,hq:high},channels.map(x=>x.buffer));
+        parts??=Array.from({length:4},()=>new AudioBuffer({numberOfChannels:2,length:source.length,sampleRate:44100}));
+        block.forEach((pair,i)=>pair.forEach((a,k)=>{
+          if(a.length!==n||!a.every(Number.isFinite))throw Error('Signal invalide');
+          if(pos){
+            const prev=new Float32Array(overlap);parts[i].copyFromChannel(prev,k,pos);
+            blend(a,prev);
+          }
+          parts[i].copyToChannel(a,k,pos);
+        }));
+        const done=pos+n;
+        if(done===source.length)return parts;
+        pos=done-overlap;
+        const eta=Math.ceil((performance.now()-start)/1000*(source.length-done)/pos);
+        status(label+' · '+Math.floor(100*done/source.length)+' % · environ '+eta+' s restantes');
+      }
+    }
+    async function processItem(item,label){
+      if(await bank(item.id,'count'))return 'déjà sauvegardé';
+      if(stopped)throw Error();
+      const source=await new OfflineAudioContext(2,1,44100).decodeAudioData(await item.file.arrayBuffer());
+      if(source.duration>360)return 'plus de 6 min';
+      const parts=await split(source,label);
+      if(stopped)throw Error();
+      await bank(item.id,'add',{...pack({parts,estimated:false}),engine:'HTDemucs'});
+      if(item.id===id)stored(true);
+      return 'sauvegardé';
     }
     try{
-      worker=d.worker=new Worker('./mobile-worker.js',{type:'module'});
-      modal.addEventListener('close',cleanup,{once:true});
-      worker.onerror=fallback;
-      worker.onmessage=({data})=>{
-        if(!valid())return cleanup();
-        if(data.error)return fallback();
-        if(data.message){progress.textContent=data.message;return}
-        clearTimeout(watch);
+      await ask({init:true});
+      if(queue){
+        const results=[];
+        for(const [i,item] of queue.entries()){
+          if(stopped||d.buffer!==buf)return;
+          const label=(i+1)+'/'+queue.length+' · '+item.title;
+          status(label);
+          let outcome;
+          try{outcome=await processItem(item,label)}
+          catch(e){
+            if(stopped)return;
+            outcome=e.name==='QuotaExceededError'?'stockage plein':e.message||'échec';
+            if(['QuotaExceededError','Error'].includes(e.name)){results.push(item.title+' · '+outcome);break}
+          }
+          results.push(item.title+' · '+outcome);
+        }
+        stop();fail('Traitement terminé · '+results.length+'/'+queue.length);
+        status(results.join(' • '));return;
+      }
+      const result=await split(buf,'HTDemucs');
+      let msg='HTDemucs · 4 pistes prêtes';
+      if(save){
         try{
-          if(data.ready){
-            start=performance.now();progress.textContent='Demucs · premier segment…';
-            return next();
-          }
-          parts??=Array.from({length:4},()=>new AudioBuffer({numberOfChannels:2,length:buf.length,sampleRate:44100}));
-          for(const [i,pair] of data.parts.entries())pair.forEach((a,k)=>{
-            if(!a.every(Number.isFinite))throw Error();
-            if(pos){
-              const prev=new Float32Array(overlap);parts[i].copyFromChannel(prev,k,pos);
-              for(let j=0;j<overlap;j++)a[j]=prev[j]+(a[j]-prev[j])*j/overlap;
-            }
-            parts[i].copyToChannel(a,k,pos);
-          });
-          const done=pos+data.parts[0][0].length;
-          if(done>=buf.length){
-            const result=parts;cleanup();d.root.dataset.separator='HTDemucs';
-            install(result,false);notify('HTDemucs · 4 pistes prêtes');return;
-          }
-          pos=done-overlap;
-          const eta=Math.ceil((performance.now()-start)/1000*(buf.length-done)/pos);
-          progress.textContent='Demucs · '+Math.floor(100*done/buf.length)+' % · environ '+eta+' s restantes';
-          next();
-        }catch{fallback()}
-      };
-      watch=setTimeout(fallback,240000);
-      worker.postMessage({init:true});
-    }catch{fallback()}
-  };
+          if(await bank(id,'count'))msg+=' · copie existante conservée';
+          else if(!stopped){await bank(id,'add',{...pack({parts:result,estimated:false}),engine:'HTDemucs'});msg+=' · sauvegardées'}
+        }catch{msg+=' · sauvegarde impossible'}
+      }
+      if(stopped||d.buffer!==buf)return;
+      stop();d.root.dataset.separator='HTDemucs';install(result,false);notify(msg);
+    }catch{
+      if(stopped||d.buffer!==buf)return;
+      stop();
+      if(queue)return fail('Série interrompue. Vérifie le réseau et le stockage.');
+      persist('autoMobile',false);auto.checked=false;
+      status('Demucs indisponible · passage au moteur léger.');
+      fail('Demucs indisponible · séparation rapide');$('#estimate').click();
+    }finally{stop()}
+  }
   const box=$('#demucsBox');
   connect().then(available=>{
     if(!available||!box.isConnected)return;
@@ -1005,7 +1061,7 @@ function prefs(){
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
     '<div class="row"><button id="headphones">Préécoute casque</button></div>'+
     '<div class="row"><button id="gainAuto">Gain auto</button><button id="cut">Crossfader scratch</button></div><small>Le gain auto rapproche les niveaux moyens des deux titres. La courbe scratch ouvre chaque voie dès le bord du curseur.</small>'+
-    '<p>Flow DJ Pro · 5.7.1<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 5.8.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#gainAuto').classList.toggle('selected',mix.normalize);
   $('#cut').classList.toggle('selected',mix.curve==='cut');

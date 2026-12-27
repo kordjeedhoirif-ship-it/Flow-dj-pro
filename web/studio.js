@@ -6,8 +6,8 @@ export async function bank(id,op,value){
   });
   try{
     return await new Promise((ok,no)=>{
-      const tx=db.transaction('tracks',op==='put'||op==='delete'?'readwrite':'readonly');
-      const s=tx.objectStore('tracks'),req=op==='put'?s.put(value,id):s[op](id);
+      const tx=db.transaction('tracks',op==='add'||op==='put'||op==='delete'?'readwrite':'readonly');
+      const s=tx.objectStore('tracks'),req=op==='put'||op==='add'?s[op](value,id):s[op](id);
       tx.oncomplete=()=>ok(req.result);tx.onabort=()=>no(tx.error);
     });
   }finally{db.close()}
