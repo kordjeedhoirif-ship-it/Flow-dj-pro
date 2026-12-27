@@ -139,19 +139,13 @@ class Deck {
     this.dry=c.createGain();
     chain(...this.bands,this.hp,this.lp,this.dry,this.fader,this.level.node,this.pan,out);
     this.roomSend=c.createGain();this.roomSend.gain.value=0;
-    const hall=c.createConvolver(), impulse=c.createBuffer(2,Math.floor(c.sampleRate*3.2),c.sampleRate);
-    for(let k=0;k<2;k++){
-      const a=impulse.getChannelData(k);let low=0;
-      for(let j=0;j<a.length;j++){
-        const sec=j/c.sampleRate, noise=Math.random()*2-1;
-        low+=.24*(noise-low);
-        a[j]=sec<.025?0:(.7*low+.3*noise)*Math.min(1,(sec-.025)/.045)*Math.exp(-6.9*sec/2.7);
-      }
-      for(const [ms,g] of [[29,.42],[43,.31],[67,.24],[89,.16]])a[Math.floor((ms+k*7)*c.sampleRate/1000)]+=g;
-    }
-    hall.buffer=impulse;
-    this.room=c.createGain();this.room.gain.value=.85;
-    chain(this.lp,this.roomSend,filter('highpass',180),filter('lowpass',7200),hall,this.room,this.fader);
+    const hall=c.createConvolver();
+    hall.normalize=false;
+    hall.buffer=hallImpulse(c);
+    this.room=c.createGain();this.room.gain.value=.78;
+    const floor=filter('highpass',165),ceiling=filter('lowpass',9600);
+    floor.Q.value=ceiling.Q.value=-3;
+    chain(this.lp,this.roomSend,floor,ceiling,hall,this.room,this.fader);
     this.delay=c.createDelay(2);
     const feedback=c.createGain();
     feedback.gain.value=.36;
@@ -174,8 +168,8 @@ class Deck {
       this.lastTime=seconds;
     }
     smooth(this.wet.gain,this.echo*.85,t);
-    smooth(this.roomSend.gain,this.reverb*1.35,t,.035);
-    if(!this.exitEcho)smooth(this.dry.gain,1-.28*this.reverb,t,.035);
+    smooth(this.roomSend.gain,this.reverb,t,.035);
+    if(!this.exitEcho)smooth(this.dry.gain,Math.cos(this.reverb*1.1),t,.035);
   }
   async toggleKey(){
     if(!this.locked){
@@ -347,4 +341,30 @@ class Deck {
     this.go(p<a||p>=a+length?a:p);
     return true;
   }
+}
+
+// Stereo early reflections and a diffuse field with shorter treble decay.
+// Explicit unit energy keeps the return consistent across sample rates.
+export function hallImpulse(c){
+  const hz=c.sampleRate,ir=c.createBuffer(2,Math.ceil(hz*3.6),hz);
+  let seed=87331;
+  const noise=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2147483648-1);
+  for(let k=0;k<2;k++){
+    const a=ir.getChannelData(k);
+    let lo=0,mid=0,power=0;
+    const l=1-Math.exp(-2*Math.PI*850/hz),m=1-Math.exp(-2*Math.PI*4800/hz);
+    for(let i=Math.ceil(hz*.037);i<a.length;i++){
+      const t=i/hz-.037,x=noise();
+      lo+=l*(x-lo);mid+=m*(x-mid);
+      const field=lo*Math.exp(-2*t)+(mid-lo)*Math.exp(-2.6*t)+(x-mid)*Math.exp(-4.8*t);
+      a[i]=field*(1-Math.exp(-60*t));power+=a[i]*a[i];
+    }
+    const scale=.94/Math.sqrt(power);
+    for(let i=0;i<a.length;i++)a[i]*=scale;
+    for(const [j,ms] of [23,31,38,47,56,69,83,98,116].entries()){
+      const offset=(j%2?1:-1)*k*(2+j*.37);
+      a[Math.round((ms+offset)*hz/1000)]+=(j%3===1?-1:1)*.19*Math.pow(.83,j);
+    }
+  }
+  return ir;
 }

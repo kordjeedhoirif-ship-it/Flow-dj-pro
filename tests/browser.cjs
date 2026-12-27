@@ -17,6 +17,22 @@ const fs = require('node:fs/promises');
     const qa=s=>page.locator(s);
     const act=(root,k)=>root.locator('[data-action='+k+']:visible').first().click();
     await page.goto('http://127.0.0.1:8765/');
+    const peaks=await page.evaluate(async()=>{
+      const {exitFX}=await import('./performance.js');
+      const ctx=new OfflineAudioContext(2,48000*5,48000);
+      const lp=ctx.createGain(),dry=ctx.createGain(),fader=ctx.createGain();
+      lp.connect(dry).connect(fader).connect(ctx.destination);
+      const src=ctx.createBufferSource();
+      src.buffer=ctx.createBuffer(1,48000,48000);
+      src.buffer.getChannelData(0)[19200]=1;
+      src.connect(lp);src.start();
+      const d={mix:{ctx},lp,dry,fader,voice:{},playing:true,period:.5,rate:1,position:()=>0,stop(){},update(){}};
+      if(!exitFX(d,'echoOut')||exitFX(d,'echoOut'))throw Error('Echo trigger');
+      const x=(await ctx.startRendering()).getChannelData(0);
+      return Array.from({length:9},(_,i)=>x.subarray(19200+24000*i,19400+24000*i).reduce((p,v)=>Math.max(p,Math.abs(v)),0));
+    });
+    console.log('Echo peaks',peaks);
+    assert.ok(peaks[1]>.15&&peaks.every((v,i)=>v>0&&(!i||v<peaks[i-1])));
     await page.waitForFunction(()=>[...document.querySelectorAll('.artist')].every(x=>x.textContent.startsWith('Flow ·')));
     for(const [w,h] of [[390,844],[375,667],[667,375],[844,390],[1366,840]]){
       await page.setViewportSize({width:w,height:h});

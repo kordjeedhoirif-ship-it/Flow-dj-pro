@@ -63,6 +63,20 @@ export function separate(left,right,hz,progress=()=>{},infer=inferJS){
     old=sum;
     const masks=infer(features,weights);
     if(masks.length!==last.length)throw Error('Dimensions du modèle incorrectes');
+    // Reduce off-centre leakage into vocals and keep sharp attacks in drums.
+    // Re-normalize all four probabilities before overlap-add.
+    for(let k=0;k<=half;k++){
+      const j=k*4,f=k*hz/N;
+      const side=Math.hypot(sr[k],si[k]);
+      const center=mag[k]/(mag[k]+side+1e-8);
+      const attack=Math.max(0,features[k*8+2])*Math.max(0,change);
+      masks[j]*=(.34+.82*center)*Math.min(1,f/125)*(1-.55*attack);
+      masks[j+1]*=1+1.4*attack;
+      masks[j+2]*=Math.min(1.12,245/(f+1));
+      masks[j+3]+=.12*(1-center)+.001;
+      const total=masks[j]+masks[j+1]+masks[j+2]+masks[j+3];
+      for(let i=0;i<4;i++)masks[j+i]/=total;
+    }
     for(let c=0;c<3;c++){
       for(let k=0;k<=half;k++){
         const j=k*4+c;

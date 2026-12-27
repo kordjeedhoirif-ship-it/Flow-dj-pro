@@ -400,7 +400,7 @@ function stemPanel(d){
     (ready?'<div class="row"><button id="storeParts">Sauvegarder sur cet appareil</button></div><h3>Mixage par piste</h3>'+names.map((name,i)=>'<canvas class="stemWave" data-part="'+i+'" aria-label="'+name+'"></canvas><label class="sliderRow"><span>'+name+'</span><input type="range" min="0" max="100" data-level="'+i+'" value="'+Math.round(d.levels[i]*100)+'"><output>'+Math.round(d.levels[i]*100)+'%</output></label><div class="stemKnobs">'+['tone','send'].map((k,j)=>'<label>'+(j?'Écho':'Filtre')+'<input type="range" min="0" max="100" value="'+Math.round(d[k][i]*100)+'" data-stemfx="'+k+'" data-part="'+i+'"></label>').join('')+'</div>').join('')+
     '<div class="row"><button id="resetParts">Réinitialiser</button><button id="resumeParts">Afficher les pads</button><button id="original">Mix original</button></div><h3>Exporter une piste WAV</h3><small>Audio brut avant réglage du volume et des effets.</small><div class="row">'+names.map((n,i)=>'<button data-wav="'+i+'">'+n+'</button>').join('')+'</div>':'')+
     '<h3>Demucs · HTDemucs</h3><div id="demucsBox"><p>Sur ordinateur, lance la version locale pour séparer les quatre pistes avec Demucs.</p><a href="https://github.com/kordjeedhoirif-ship-it/Flow-dj-pro#demucs" target="_blank" rel="noopener">Installer sur ordinateur</a></div>'+
-    '<h3>Stems IA · expérimental</h3><p>Le modèle local estime quatre pistes à partir du spectre stéréo. Les voix et les instruments peuvent se mélanger. Six minutes maximum.</p>'+
+    '<h3>Stems IA · expérimental</h3><p>Analyse locale par blocs pour limiter la mémoire sur iPhone. Garde la page ouverte. Les voix et les instruments peuvent se mélanger. Six minutes maximum.</p>'+
     '<button id="neural" class="primary" '+(buf.duration>360?'disabled':'')+'>Séparer avec IA</button><p id="progress" aria-live="polite"></p>'+
     '<h3>Estimation locale</h3><p>Filtrage du centre stéréo, des fréquences et des attaques. Les instruments peuvent se mélanger à la voix. Sans IA, jusqu’à 6 minutes.</p>'+
     '<button id="estimate" '+(buf.duration>360?'disabled':'')+'>Séparation rapide</button>'+
@@ -495,25 +495,32 @@ function stemPanel(d){
         if(d.worker===worker){worker.terminate();d.worker=null}
       },{once:true});
       worker.onerror=()=>fail('Analyse impossible sur cet appareil.');
+      // Frame-aligned windows with context for the spectral estimator.
+      const size=256*1024,margin=32*1024;
+      const parts=Array.from({length:3},()=>new AudioBuffer({length:buf.length,numberOfChannels:1,sampleRate:buf.sampleRate}));
+      let pos=0,from,to,end;
+      function next(){
+        from=Math.max(0,pos-margin);end=Math.min(buf.length,pos+size);
+        to=Math.min(buf.length,end+margin);
+        const read=i=>{const x=new Float32Array(to-from);buf.copyFromChannel(x,i,from);return x};
+        const l=read(0),r=read(buf.numberOfChannels-1);
+        worker.postMessage([l,r,buf.sampleRate,neural],[l.buffer,r.buffer]);
+      }
       worker.onmessage=({data})=>{
         if(buf!==d.buffer||d.worker!==worker||!info.isConnected)return;
         if(data.error)return fail('Séparation impossible. Essaie le mode rapide.');
-        if(data.progress!=null){
-          $('#progress').textContent='Séparation · '+data.engine+' · '+data.progress+' %';
-          return;
-        }
-        d.root.dataset.separator=data.engine;
-        worker.terminate();d.worker=null;
+        if(data.progress!=null)return;
         try{
-          const parts=data.parts.map(a=>{
-            const b=new AudioBuffer({length:a.length,numberOfChannels:1,sampleRate:buf.sampleRate});
-            b.copyToChannel(a,0);return b;
-          });
+          data.parts.forEach((a,i)=>parts[i].copyToChannel(a.subarray(pos-from,end-from),0,pos));
+          pos=end;
+          $('#progress').textContent='Séparation · '+data.engine+' · '+Math.floor(100*pos/buf.length)+' %';
+          if(pos<buf.length)return next();
+          d.root.dataset.separator=data.engine;
+          worker.terminate();d.worker=null;
           install([...parts,buf],true);
         }catch{fail('Mémoire insuffisante. Essaie un titre plus court.')}
       };
-      const l=buf.getChannelData(0).slice(),r=buf.getChannelData(buf.numberOfChannels-1).slice();
-      worker.postMessage([l,r,buf.sampleRate,neural],[l.buffer,r.buffer]);
+      next();
     }catch{fail('Analyse indisponible.')}
   };
   $('#combine').onclick=async()=>{
@@ -730,7 +737,7 @@ function effects(d){
     $('#q').classList.toggle('selected',d.quant);
   };
   draw();
-  $('#fxreset').onclick=()=>{for(const k of ['filter','echo','reverb'])setBand(d,k,0);effects(d)};
+  $('#fxreset').onclick=()=>{d.exitEcho?.cancel();for(const k of ['filter','echo','reverb'])setBand(d,k,0);effects(d)};
   $('#q').onclick=()=>{d.quant=!d.quant;draw();refresh(d)};
   $('#switch').onclick=()=>eqPanel(d);
   for(const [id,n] of [['shorter',.5],['longer',2],['enableLoop',1]])$('#'+id).onclick=()=>{
@@ -908,7 +915,7 @@ function prefs(){
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
     '<div class="row"><button id="headphones">Préécoute casque</button></div>'+
     '<div class="row"><button id="gainAuto">Gain auto</button><button id="cut">Crossfader scratch</button></div><small>Le gain auto rapproche les niveaux moyens des deux titres. La courbe scratch ouvre chaque voie dès le bord du curseur.</small>'+
-    '<p>Flow DJ Pro · 5.6.2<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 5.6.3<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#gainAuto').classList.toggle('selected',mix.normalize);
   $('#cut').classList.toggle('selected',mix.curve==='cut');
@@ -1077,6 +1084,7 @@ function size(){
 }
 function draw(){
   for(const d of decks){
+    if(d.lastExit!==!!d.exitEcho){d.lastExit=!!d.exitEcho;refresh(d)}
     const changed=d.wasPlaying!==d.playing;
     if(changed){
       d.wasPlaying=d.playing;
