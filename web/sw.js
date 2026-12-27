@@ -1,5 +1,5 @@
 // Cache only the app shell and bundled tracks. Never intercept user blobs.
-const cacheName='flow-dj-pro-v5.14.0';
+const cacheName='flow-dj-pro-v5.15.0';
 const shell=['./','./index.html','./style.css','./engine.js','./quality.js','./refine-worker.js','./loudness.js','./stems.js','./keylock.js','./display.js','./app.js','./structure.js','./performance.js','./crate.js','./demucs.js','./studio.js','./storage.js','./tags.js','./export.js','./spectrum.js','./masks.js','./key.js','./neural.js','./midi.js','./sampler.js','./sync.js','./analysis-worker.js','./analyze.js','./icon.svg','./icon-192.png','./icon-512.png','./app.webmanifest','./media/azul.svg','./media/sol.svg','./media/azul.mp3','./media/sol.mp3'];
 const rust=['./pkg/flow_dsp.js','./pkg/flow_dsp_bg.wasm'];
 const url=p=>new URL(p,self.registration.scope).href;

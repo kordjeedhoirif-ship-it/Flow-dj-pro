@@ -39,3 +39,21 @@ test('linked masking reduces weak leakage on every stem',()=>{
    const before=power();refine(parts);assert.ok(power()<.7*before);
  }
 });
+import {separate} from '../web/neural.js';
+test('balanced stereo vocals retain channel differences and overlap gain',()=>{
+ const l=Float32Array.from({length:8777},(_,i)=>.3*Math.sin(i*.18)),r=l.map(x=>.84*x);
+ const voice=f=>Float32Array.from({length:f.length/2},(_,i)=>i%4?0:1);
+ const [left,drums,bass,right]=separate(l,r,44100,()=>{},voice,true);
+ assert.ok(left.every(Number.isFinite)&&right.every(Number.isFinite));
+ assert.ok(left.some((x,i)=>Math.abs(x-right[i])>.015));
+ assert.ok(left.every((x,i)=>Math.abs(x-l[i])<.02));
+ assert.ok(drums.every(x=>x===0)&&bass.every(x=>x===0));
+});
+test('stereo instrumental export subtracts the matching vocal channel',async()=>{
+ const parts=[.15,0,0,.4].map(stereo);
+ parts[0].getChannelData(1).fill(.25);
+ for(const p of parts){p.length=4000;p.sampleRate=44100}
+ const wav=new DataView(await stemWav({estimated:true,parts},3).arrayBuffer());
+ assert.equal(wav.getInt16(44,true),8192);
+ assert.equal(wav.getInt16(46,true),4915);
+});

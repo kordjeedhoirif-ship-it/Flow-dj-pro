@@ -41,8 +41,8 @@ if(typeof self!=='undefined'&&typeof document==='undefined'){
             };
           }catch{}
         }
-        engine=infer?'Rust':'JS';
-        parts=separate(left,right,hz,progress=>self.postMessage({progress,engine}),infer);
+        engine=neural==='balanced'?'Équilibré':infer?'Rust':'JS';
+        parts=separate(left,right,hz,progress=>self.postMessage({progress,engine}),infer,neural==='balanced');
       }else parts=split(left,right,hz);
       self.postMessage({parts,engine},parts.map(p=>p.buffer));
     }catch{self.postMessage({error:true})}

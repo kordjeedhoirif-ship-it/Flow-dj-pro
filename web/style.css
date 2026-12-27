@@ -501,3 +501,12 @@ dialog::backdrop{background:#030408ac;backdrop-filter:blur(5px)}
 #body #mapRows button:first-child{flex:2}
 #body #mapRows button:last-child{flex:0}
 @media(max-width:760px){.songMap{font-size:10px;padding:3px}.name{gap:3px}}
+#safeMode{padding:0 0 12px;border-bottom:1px solid #353945}
+#body #safeMode h3{margin:0 0 12px}
+#safeMode button,#advanced button{width:100%;margin:6px 0}
+#body #balanced{font-size:15px;min-height:48px}
+#safeMode small,#advanced small{display:block;line-height:1.45;margin:6px 0}
+#advanced{margin:18px 0}
+#advanced summary{cursor:pointer;color:#c1cbdb;font-size:14px;padding:12px 0}
+#advanced label:not([hidden]){display:block;margin:12px 0;line-height:1.45}
+#safeMode [hidden],#advanced [hidden]{display:none}

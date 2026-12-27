@@ -6,8 +6,9 @@ export function stemWav(d,index){
   const u=(p,x)=>v.setUint32(p,x,true),w=(p,x)=>v.setUint16(p,x,true);
   tag(0,'RIFF');u(4,36+bytes);tag(8,'WAVEfmt ');u(16,16);w(20,1);w(22,c);
   u(24,b.sampleRate);u(28,b.sampleRate*c*2);w(32,c*2);w(34,16);tag(36,'data');u(40,bytes);
-  const sub=d.estimated&&index===3?d.parts.slice(0,3).map(a=>a.getChannelData(0)):null;
+  const predicted=d.estimated&&index===3?d.parts.slice(0,3):null;
   for(let k=0;k<c;k++){
+    const sub=predicted?.map(a=>a.getChannelData(Math.min(k,a.numberOfChannels-1)));
     const x=b.getChannelData(k);
     for(let i=0;i<n;i++){
       const s=sub?x[i]-sub[0][i]-sub[1][i]-sub[2][i]:x[i];
@@ -22,8 +23,9 @@ export function exportGain(d){
   if(gains.has(d.parts))return gains.get(d.parts);
   let peak=0;
   d.parts.forEach((b,j)=>{
-    const sub=d.estimated&&j===3?d.parts.slice(0,3).map(p=>p.getChannelData(0)):null;
+    const predicted=d.estimated&&j===3?d.parts.slice(0,3):null;
     for(let k=0;k<b.numberOfChannels;k++){
+      const sub=predicted?.map(a=>a.getChannelData(Math.min(k,a.numberOfChannels-1)));
       const a=b.getChannelData(k);
       for(let i=0;i<a.length;i++)peak=Math.max(peak,Math.abs(sub?a[i]-sub[0][i]-sub[1][i]-sub[2][i]:a[i]));
     }

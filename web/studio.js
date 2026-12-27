@@ -41,15 +41,17 @@ export async function unpack(data,buf){
 }
 export function drawPart(canvas,d,k,color){
   const part=d.parts[k],samples=Array.from({length:part.numberOfChannels},(_,i)=>part.getChannelData(i));
-  const minus=d.estimated&&k===3?d.parts.slice(0,3).map(p=>p.getChannelData(0)):null;
+  const minus=d.estimated&&k===3?samples.map((_,ch)=>d.parts.slice(0,3).map(p=>p.getChannelData(Math.min(ch,p.numberOfChannels-1)))):null;
   const w=canvas.width=800,h=canvas.height=64,ctx=canvas.getContext('2d');
   ctx.fillStyle=color;
   for(let x=0;x<w;x++){
     let max=0;
     const end=Math.floor((x+1)*part.length/w);
     for(let i=Math.floor(x*part.length/w);i<end;i+=Math.max(1,Math.floor(part.length/w/200))){
-      const m=minus?minus[0][i]+minus[1][i]+minus[2][i]:0;
-      max=Math.max(max,Math.abs(samples[0][i]-m),Math.abs((samples[1]||samples[0])[i]-m));
+      for(let ch=0;ch<samples.length;ch++){
+      const m=minus?minus[ch][0][i]+minus[ch][1][i]+minus[ch][2][i]:0;
+      max=Math.max(max,Math.abs(samples[ch][i]-m));
+      }
     }
     const size=Math.max(1,Math.sqrt(max)*h);
     ctx.fillRect(x,(h-size)/2,1,size);
@@ -89,4 +91,21 @@ export async function cue(mix,deck,device){
   gain.gain.value=.35;deck.lp.connect(gain);gain.connect(dest);
   audio.srcObject=dest.stream;mix.cueBus={audio,deck,dest,gain};
   try{await audio.play()}catch(e){stopCue(mix);throw e}
+}
+
+// Store only the predicted channels. Reuse the original for the fourth pad.
+export function packBalanced(parts){
+  let peak=1;
+  for(const b of parts)for(let k=0;k<b.numberOfChannels;k++){
+    const x=b.getChannelData(k);
+    for(let i=0;i<x.length;i++)peak=Math.max(peak,Math.abs(x[i]));
+  }
+  const scale=1/peak,n=parts[0].length;
+  const pcm=new Int16Array(n);
+  return {engine:'Équilibré',estimated:true,format:'PCM 16',scale,n,
+    parts:parts.map(b=>Array.from({length:b.numberOfChannels},(_,k)=>{
+      const x=b.getChannelData(k);
+      for(let i=0;i<n;i++)pcm[i]=Math.round(x[i]*scale*32767);
+      return new Blob([pcm]);
+    }))};
 }
