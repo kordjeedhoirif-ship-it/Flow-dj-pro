@@ -52,6 +52,7 @@ export function routePart(ctx,source,input,d,i){
   wet.gain.value=0;
   source.connect(filter);filter.connect(gain);filter.connect(delay);delay.connect(wet);wet.connect(gain);gain.connect(input);
   const channel={gain,filter,wet,delay};
+  if(i===0&&d.hallInput){channel.verb=ctx.createGain();gain.connect(channel.verb);channel.verb.connect(d.hallInput)}
   adjust(channel,d,i,true);
   return channel;
 }
@@ -59,6 +60,7 @@ export function adjust(ch,d,i,initial=false){
   const set=(p,v)=>{if(initial)p.value=v;else p.setTargetAtTime(v,d.now,.012)};
   set(ch.gain.gain,d.levels[i]*Number(d.solo<0?d.enabled[i]:d.solo===i));
   set(ch.filter.frequency,d.mix.ctx.sampleRate/2*Math.pow(.015,d.tone[i]));
+  if(ch.verb)set(ch.verb.gain,d.vocalHall?.65:0);
   set(ch.wet.gain,d.send[i]*.85);
 }
 export function stopCue(mix){

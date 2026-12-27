@@ -103,7 +103,7 @@ class Deck {
     this.buffer=buffer;
     this.worker?.terminate();
     this.worker=null;
-    this.parts=null;
+    this.parts=null;this.vocalHall=false;
     this.levels=[1,1,1,1];this.tone=[0,0,0,0];this.send=[0,0,0,0];
     this.enabled=[true,true,true,true];
     this.solo=-1;
@@ -145,7 +145,7 @@ class Deck {
     this.room=c.createGain();this.room.gain.value=.78;
     const floor=filter('highpass',165),ceiling=filter('lowpass',9600);
     floor.Q.value=ceiling.Q.value=-3;
-    chain(this.lp,this.roomSend,floor,ceiling,hall,this.room,this.fader);
+    this.hallInput=floor;chain(this.lp,this.roomSend,floor,ceiling,hall,this.room,this.fader);
     this.delay=c.createDelay(2);
     const feedback=c.createGain();
     feedback.gain.value=.36;
@@ -287,7 +287,7 @@ class Deck {
     gate.gain.setValueAtTime(0,this.since);
     gate.gain.linearRampToValueAtTime(1,this.since+.003);
     src.onended=()=>{
-      channels?.forEach(x=>{x.node.disconnect();x.bus.disconnect();x.gain.disconnect();x.delay.disconnect()});
+      channels?.forEach(x=>{x.node.disconnect();x.bus.disconnect();x.gain.disconnect();x.verb?.disconnect();x.delay.disconnect()});
       input.disconnect();pitch?.disconnect();gate.disconnect();
       if(this.voice?.src===src){this.voice=null;this.anchor=0;this.link=false;}
     };

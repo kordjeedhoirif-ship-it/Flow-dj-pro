@@ -26,6 +26,7 @@ jobs:
       - run: cargo install wasm-pack --locked
         if: steps.pack.outputs.cache-hit != 'true'
       - run: wasm-pack build --release --target web --out-dir web/pkg
+      - run: bash mobile-build.sh
       - name: Verify the two decks in Chrome
         run: |
           npm install --no-save --ignore-scripts playwright-core@1.55.0

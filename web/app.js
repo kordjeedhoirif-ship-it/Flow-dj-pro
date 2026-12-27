@@ -203,6 +203,9 @@ async function load(d,item){
       item.detected=d.bpm;if(item.kept)remember(item);d.update();updateDrift(d);refresh(d.partner);
       if(!d.bpm)notify('Tempo incertain sur '+d.letter+' · touche BPM pour le régler.');
     }catch{notify('Analyse indisponible. Tu peux lire le titre et saisir son tempo.')}
+    if(job===d.job&&item.file&&decoded.duration<=360&&preference('autoMobile',false)&&!modal.open&&!decks.some(x=>x.playing||x.worker)){
+      stemPanel(d);$('#mobileAI').click();
+    }
   }catch{
     if(job===d.job)notify(item.file?'Fichier illisible. Essaie un MP3 ou un WAV plus court.':'Démo indisponible. Ajoute un morceau avec +.');
   }finally{if(job===d.job){d.loading=d.analyzing=false;refresh(d)}}
@@ -387,7 +390,7 @@ function setFX(d,i,value){
 }
 function pressFX(d,i){
   const on=fxOn(d,i);
-  if(i===7){d.exitEcho?.cancel();d.echo=d.reverb=0;setBand(d,'filter',0);return}
+  if(i===7){d.exitEcho?.cancel();d.vocalHall=false;d.send.fill(0);d.applyParts();d.echo=d.reverb=0;setBand(d,'filter',0);return}
   setFX(d,i,on?0:[.53,.53,.53,.68,.7,.66,.71][i]);
 }
 function stemPanel(d){
@@ -399,6 +402,9 @@ function stemPanel(d){
     '<div class="row"><button id="recover" hidden>Restaurer les stems</button><button id="forget" hidden>Oublier la copie</button></div>'+
     (ready?'<div class="row"><button id="storeParts">Sauvegarder sur cet appareil</button></div><h3>Mixage par piste</h3>'+names.map((name,i)=>'<canvas class="stemWave" data-part="'+i+'" aria-label="'+name+'"></canvas><label class="sliderRow"><span>'+name+'</span><input type="range" min="0" max="100" data-level="'+i+'" value="'+Math.round(d.levels[i]*100)+'"><output>'+Math.round(d.levels[i]*100)+'%</output></label><div class="stemKnobs">'+['tone','send'].map((k,j)=>'<label>'+(j?'Écho':'Filtre')+'<input type="range" min="0" max="100" value="'+Math.round(d[k][i]*100)+'" data-stemfx="'+k+'" data-part="'+i+'"></label>').join('')+'</div>').join('')+
     '<div class="row"><button id="resetParts">Réinitialiser</button><button id="resumeParts">Afficher les pads</button><button id="original">Mix original</button></div><h3>Exporter une piste WAV</h3><small>Audio brut avant réglage du volume et des effets.</small><div class="row">'+names.map((n,i)=>'<button data-wav="'+i+'">'+n+'</button>').join('')+'</div>':'')+
+    '<h3>Demucs Mobile · bêta</h3><p>4 pistes stéréo · 6 min maximum. Usage personnel et recherche uniquement. Premier téléchargement depuis npm ≈ 110 Mo avec le moteur. Le morceau reste sur cet appareil. Garde cette page ouverte, ferme la fenêtre pour annuler.</p>'+
+    '<button id="mobileAI" class="primary">Préparer avec Demucs</button><p id="mobileProgress" role="log" aria-live="polite"></p>'+
+    '<label><input id="autoMobile" type="checkbox"> Préparer à l’import si les platines sont en pause</label><br><label><input id="ecoMobile" type="checkbox"> Économie de batterie · moteur léger</label>'+
     '<h3>Demucs · HTDemucs</h3><div id="demucsBox"><p>Sur ordinateur, lance la version locale pour séparer les quatre pistes avec Demucs.</p><a href="https://github.com/kordjeedhoirif-ship-it/Flow-dj-pro#demucs" target="_blank" rel="noopener">Installer sur ordinateur</a></div>'+
     '<h3>Stems IA · expérimental</h3><p>Analyse locale par blocs pour limiter la mémoire sur iPhone. Garde la page ouverte. Les voix et les instruments peuvent se mélanger. Six minutes maximum.</p>'+
     '<button id="neural" class="primary" '+(buf.duration>360?'disabled':'')+'>Séparer avec IA</button><p id="progress" aria-live="polite"></p>'+
@@ -410,7 +416,7 @@ function stemPanel(d){
   const info=$('[role=status]',body);
   const install=(parts,estimated)=>{
     if(buf!==d.buffer)return;
-    d.parts=parts;d.estimated=estimated;d.solo=-1;d.enabled.fill(true);d.levels.fill(1);d.tone.fill(0);d.send.fill(0);
+    d.parts=parts;d.estimated=estimated;d.solo=-1;d.enabled.fill(true);d.levels.fill(1);d.tone.fill(0);d.send.fill(0);d.vocalHall=false;
     if(d.playing)d.go(d.position(),true);
     d.mode=parts?'stems':'hot';refresh(d);
     if(info.isConnected)modal.close();
@@ -449,7 +455,18 @@ function stemPanel(d){
       d.levels[+input.dataset.level]=input.value/100;
       input.nextElementSibling.textContent=input.value+'%';d.applyParts();
     };
-    $('#resetParts').onclick=()=>{d.levels.fill(1);d.tone.fill(0);d.send.fill(0);d.enabled.fill(true);d.solo=-1;d.applyParts();refresh(d);stemPanel(d)};
+    const shortcuts=document.createElement('div');shortcuts.className='row';
+    $('#resetParts').parentNode.before(shortcuts);
+    for(const [i,name] of ['Écho voix','Couper basse','A cappella','Réverb voix'].entries()){
+      const shortcut=document.createElement('button');shortcut.textContent=name;shortcuts.append(shortcut);shortcut.addEventListener('click',()=>{
+        if(i===0)d.send[0]=d.send[0]?0:.63;
+        if(i===1){d.solo=-1;d.enabled[2]=!d.enabled[2]}
+        if(i===2)d.solo=d.solo===0?-1:0;
+        if(i===3)d.vocalHall=!d.vocalHall;
+        d.applyParts();refresh(d);stemPanel(d);
+      });
+    }
+    $('#resetParts').onclick=()=>{d.levels.fill(1);d.tone.fill(0);d.send.fill(0);d.vocalHall=false;d.enabled.fill(true);d.solo=-1;d.applyParts();refresh(d);stemPanel(d)};
     for(const b of $$('[data-wav]',body))b.onclick=()=>{
       try{
         const i=+b.dataset.wav,a=document.createElement('a');
@@ -464,8 +481,80 @@ function stemPanel(d){
   const fail=msg=>{
     if(!info.isConnected||d.buffer!==buf)return;
     info.textContent=msg;notify(msg);$$('button',body).forEach(b=>b.disabled=false);
+    mobile.disabled=buf.duration>360;
     $('#estimate').disabled=$('#neural').disabled=buf.duration>360;
     d.worker?.terminate();d.worker=null;
+  };
+  const mobile=$('#mobileAI'),progress=$('#mobileProgress');
+  const auto=$('#autoMobile'),eco=$('#ecoMobile');
+  auto.checked=preference('autoMobile',false);eco.checked=preference('ecoMobile',false);
+  auto.onchange=()=>persist('autoMobile',auto.checked);
+  eco.onchange=()=>persist('ecoMobile',eco.checked);
+  mobile.disabled=buf.duration>360;
+  mobile.onclick=()=>{
+    if(decks.some(x=>x.playing||x.worker))return notify('Mets les platines en pause et termine les analyses en cours.');
+    if(eco.checked)return $('#estimate').click();
+    busy();info.textContent='';
+    let worker,parts,pos=0,start,watch;
+    const valid=()=>info.isConnected&&modal.open&&d.buffer===buf&&worker===d.worker;
+    const cleanup=()=>{
+      clearTimeout(watch);worker?.terminate();parts=null;
+      if(worker===d.worker)d.worker=null;
+      modal.removeEventListener('close',cleanup);
+    };
+    const fallback=()=>{
+      if(!info.isConnected||!modal.open||buf!==d.buffer)return cleanup();
+      cleanup();persist('autoMobile',false);auto.checked=false;
+      progress.textContent='Demucs indisponible · passage au moteur léger.';
+      fail('Demucs indisponible · séparation rapide');
+      $('#estimate').click();
+    };
+    const segment=343980,overlap=22050;
+    function next(){
+      const n=Math.min(segment,buf.length-pos);
+      const channels=[0,buf.numberOfChannels-1].map(k=>{
+        const a=new Float32Array(n);buf.copyFromChannel(a,k,pos);return a;
+      });
+      worker.postMessage({channels},channels.map(x=>x.buffer));
+      watch=setTimeout(fallback,180000);
+    }
+    try{
+      worker=d.worker=new Worker('./mobile-worker.js',{type:'module'});
+      modal.addEventListener('close',cleanup,{once:true});
+      worker.onerror=fallback;
+      worker.onmessage=({data})=>{
+        if(!valid())return cleanup();
+        if(data.error)return fallback();
+        if(data.message){progress.textContent=data.message;return}
+        clearTimeout(watch);
+        try{
+          if(data.ready){
+            start=performance.now();progress.textContent='Demucs · premier segment…';
+            return next();
+          }
+          parts??=Array.from({length:4},()=>new AudioBuffer({numberOfChannels:2,length:buf.length,sampleRate:44100}));
+          for(const [i,pair] of data.parts.entries())pair.forEach((a,k)=>{
+            if(!a.every(Number.isFinite))throw Error();
+            if(pos){
+              const prev=new Float32Array(overlap);parts[i].copyFromChannel(prev,k,pos);
+              for(let j=0;j<overlap;j++)a[j]=prev[j]+(a[j]-prev[j])*j/overlap;
+            }
+            parts[i].copyToChannel(a,k,pos);
+          });
+          const done=pos+data.parts[0][0].length;
+          if(done>=buf.length){
+            const result=parts;cleanup();d.root.dataset.separator='HTDemucs';
+            install(result,false);notify('HTDemucs · 4 pistes prêtes');return;
+          }
+          pos=done-overlap;
+          const eta=Math.ceil((performance.now()-start)/1000*(buf.length-done)/pos);
+          progress.textContent='Demucs · '+Math.floor(100*done/buf.length)+' % · environ '+eta+' s restantes';
+          next();
+        }catch{fallback()}
+      };
+      watch=setTimeout(fallback,240000);
+      worker.postMessage({init:true});
+    }catch{fallback()}
   };
   const box=$('#demucsBox');
   connect().then(available=>{
@@ -915,7 +1004,7 @@ function prefs(){
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
     '<div class="row"><button id="headphones">Préécoute casque</button></div>'+
     '<div class="row"><button id="gainAuto">Gain auto</button><button id="cut">Crossfader scratch</button></div><small>Le gain auto rapproche les niveaux moyens des deux titres. La courbe scratch ouvre chaque voie dès le bord du curseur.</small>'+
-    '<p>Flow DJ Pro · 5.6.3<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 5.7.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#gainAuto').classList.toggle('selected',mix.normalize);
   $('#cut').classList.toggle('selected',mix.curve==='cut');
