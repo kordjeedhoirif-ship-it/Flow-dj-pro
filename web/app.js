@@ -169,7 +169,7 @@ async function load(d,item){
     if(job!==d.job)return;
     if(d.playing){notify('Chargement annulé pour préserver la lecture.');return}
     const saved=restore(item);
-    d.roll=null;d.markers=[];d.load(decoded);d.firstBeat=saved?.firstBeat||0;d.phrase=saved?.phrase||16;
+    delete d.root.dataset.separator;d.roll=null;d.markers=[];d.load(decoded);d.firstBeat=saved?.firstBeat||0;d.phrase=saved?.phrase||16;
     d.item=item;d.mode='hot';d.bank=0;d.loading=false;d.analyzing=true;
     d.partner.link=false;
     const art=item.file?'radial-gradient(circle at 30% 25%,var(--c),#1a2636 65%,#0d1016)':'url(media/'+item.id+'.svg)';
@@ -398,6 +398,7 @@ function stemPanel(d){
   if(!buf)return notify('Charge un morceau.');
   const ready=!!d.parts;
   panel('Stems · '+d.letter,
+    (ready?'<p>Source · '+(d.estimated?'Estimation locale':d.root.dataset.separator==='HTDemucs'?'HTDemucs':'Pistes séparées')+'</p>':'')+
     '<p>Voix, batterie, basse et autres instruments. Rangée du haut pour activer ou couper, rangée du bas pour écouter en solo.</p>'+
     '<div class="row"><button id="recover" hidden>Restaurer les stems</button><button id="forget" hidden>Oublier la copie</button></div>'+
     (ready?'<div class="row"><button id="storeParts">Sauvegarder sur cet appareil</button></div><h3>Mixage par piste</h3>'+names.map((name,i)=>'<canvas class="stemWave" data-part="'+i+'" aria-label="'+name+'"></canvas><label class="sliderRow"><span>'+name+'</span><input type="range" min="0" max="100" data-level="'+i+'" value="'+Math.round(d.levels[i]*100)+'"><output>'+Math.round(d.levels[i]*100)+'%</output></label><div class="stemKnobs">'+['tone','send'].map((k,j)=>'<label>'+(j?'Écho':'Filtre')+'<input type="range" min="0" max="100" value="'+Math.round(d[k][i]*100)+'" data-stemfx="'+k+'" data-part="'+i+'"></label>').join('')+'</div>').join('')+
@@ -432,7 +433,7 @@ function stemPanel(d){
     busy();
     try{
       const data=await bank(id,'get'),parts=await unpack(data,buf);
-      if(info.isConnected&&modal.open)install(parts,data.estimated);
+      if(info.isConnected&&modal.open){delete d.root.dataset.separator;install(parts,data.estimated)}
     }catch{fail('Copie indisponible sur cet appareil.')}
   };
   if(ready){
@@ -613,7 +614,7 @@ function stemPanel(d){
     }catch{fail('Analyse indisponible.')}
   };
   $('#combine').onclick=async()=>{
-    const files=$$('input',body).map(b=>b.files[0]);
+    const files=$$('.stemFile input',body).map(b=>b.files[0]);
     if(files.some(f=>!f)){info.textContent='Choisis les quatre fichiers.';return}
     busy();
     try{
@@ -629,7 +630,7 @@ function stemPanel(d){
           parts.push(aligned);
         }
       }
-      install(parts,false);
+      delete d.root.dataset.separator;install(parts,false);
     }catch{fail('Import impossible. Vérifie le format et la mémoire disponible.')}
   };
 }
@@ -1004,7 +1005,7 @@ function prefs(){
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
     '<div class="row"><button id="headphones">Préécoute casque</button></div>'+
     '<div class="row"><button id="gainAuto">Gain auto</button><button id="cut">Crossfader scratch</button></div><small>Le gain auto rapproche les niveaux moyens des deux titres. La courbe scratch ouvre chaque voie dès le bord du curseur.</small>'+
-    '<p>Flow DJ Pro · 5.7.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 5.7.1<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#gainAuto').classList.toggle('selected',mix.normalize);
   $('#cut').classList.toggle('selected',mix.curve==='cut');
