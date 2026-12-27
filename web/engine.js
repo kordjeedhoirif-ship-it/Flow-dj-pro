@@ -1,3 +1,4 @@
+import {correction as volumeCurve} from './loudness.js';
 import {routePart,adjust} from './studio.js';
 import {correction,localOffset} from './sync.js';
 import {Shifter} from './keylock.js';
@@ -159,7 +160,7 @@ class Deck {
     if(!this.fader)return;
     const c=this.mix.ctx,t=c.currentTime;
     this.bands.forEach((f,i)=>smooth(f.gain,this.eq[i],t));
-    smooth(this.fader.gain,this.vol*(this.mix.normalize?this.wave?.gain??1:1),t,.08);
+    smooth(this.fader.gain,this.vol,t,.08);
     smooth(this.lp.frequency,Math.min(c.sampleRate/2,22000*Math.pow(125,Math.min(0,this.filter))),t);
     smooth(this.hp.frequency,15*Math.pow(250,Math.max(0,this.filter)),t);
     const seconds=clamp((this.period||.5)*this.echoTime/this.rate,.02,1.98);
@@ -195,6 +196,38 @@ class Deck {
     // In estimate mode the fourth buffer is the original stereo master.
     // Subtract each estimate from it to reconstruct the residual.
     return this.estimated&&i<3?active(i)-active(3):active(i);
+  }
+  // Play a low-rate gain envelope on the audio clock, locked to the
+  // same seek, loop boundaries and playback rate as the music.
+  balance(initial=false){
+    const v=this.voice;
+    if(!v?.levelGain)return;
+    const c=this.mix.ctx,t=initial?this.since:c.currentTime;
+    const fade=initial?0:.09;
+    if(v.control){
+      const old=v.control;
+      old.mix.gain.cancelScheduledValues(t);
+      old.mix.gain.setValueAtTime(old.mix.gain.value,t);
+      old.mix.gain.linearRampToValueAtTime(0,t+fade);
+      old.src.stop(t+fade+.01);
+    }
+    const w=this.wave,amount=this.mix.compression||0;
+    const gains=w?.power?volumeCurve(w,amount,this.mix.normalize):[this.mix.normalize?w?.gain??1:1];
+    // 10 envelope samples per second stored in a standard-rate buffer.
+    const src=c.createBufferSource(),mix=c.createGain();
+    const b=c.createBuffer(1,gains.length+2,44100);
+    b.copyToChannel(Float32Array.from(gains),0);
+    b.getChannelData(0).fill(gains[gains.length-1]??1,gains.length);
+    src.buffer=b;src.playbackRate.value=this.rate/4410;
+    src.loop=true;
+    src.loopStart=this.loop&&gains.length>1?this.loop.start/4410:gains.length/44100;
+    src.loopEnd=this.loop&&gains.length>1?this.loop.end/4410:b.duration;
+    mix.gain.setValueAtTime(initial?1:0,t);
+    if(!initial)mix.gain.linearRampToValueAtTime(1,t+fade);
+    src.connect(mix);mix.connect(v.levelGain.gain);
+    src.onended=()=>{src.disconnect();mix.disconnect()};
+    v.control={src,mix};
+    src.start(t,gains.length>1?this.position(t)/4410:0);
   }
   applyParts(){
     this.voice?.channels?.forEach((ch,i)=>adjust(ch,this,i));
@@ -271,6 +304,7 @@ class Deck {
         subtract.connect(channels[3].bus);
       }
     }
+    const levelGain=c.createGain();levelGain.gain.value=0;
     let pitch;
     if(this.locked){
       if(this.nativeLock){
@@ -280,14 +314,16 @@ class Deck {
         pitch=c.createScriptProcessor(1024,2,2);
         pitch.onaudioprocess=e=>shift.render([0,1].map(i=>e.inputBuffer.getChannelData(i)),[0,1].map(i=>e.outputBuffer.getChannelData(i)),this.rate);
       }
-      chain(input,pitch,gate,this.bands[0]);
-    }else chain(input,gate,this.bands[0]);
-    this.voice={src,gate,pitch,channels};
+      chain(input,pitch,gate,levelGain,this.bands[0]);
+    }else chain(input,gate,levelGain,this.bands[0]);
+    const voice=this.voice={src,gate,pitch,channels,levelGain};
     this.since=c.currentTime;
+    this.balance(true);
     gate.gain.setValueAtTime(0,this.since);
     gate.gain.linearRampToValueAtTime(1,this.since+.003);
     src.onended=()=>{
       channels?.forEach(x=>{x.node.disconnect();x.bus.disconnect();x.gain.disconnect();x.verb?.disconnect();x.delay.disconnect()});
+      voice.control?.src.stop();levelGain.disconnect();
       input.disconnect();pitch?.disconnect();gate.disconnect();
       if(this.voice?.src===src){this.voice=null;this.anchor=0;this.link=false;}
     };
@@ -297,6 +333,7 @@ class Deck {
     const t=this.now;
     this.anchor=this.position(t);this.since=t;
     this.rate=clamp(rate,.5,2);
+    this.voice?.control?.src.playbackRate.setValueAtTime(this.rate/4410,t);
     this.voice?.pitch?.parameters?.get("speed").setValueAtTime(this.rate,t);
     if(this.voice?.channels)this.voice.channels.forEach(x=>x.node.playbackRate.setValueAtTime(this.rate,t));
     else if(this.voice)this.voice.src.playbackRate.setValueAtTime(this.rate,t);

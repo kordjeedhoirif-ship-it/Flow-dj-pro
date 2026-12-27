@@ -1,3 +1,4 @@
+import {meter44100} from './loudness.js';
 import {gainFor} from './crate.js';
 import {periodicTempo,phase} from './tags.js';
 // One 8 ms row contains the true stereo peak, residual power and 32 stereo
@@ -44,9 +45,11 @@ async function scan(buffer, process) {
   const n = Math.ceil(left.length * FPS / rate);
   const peaks = new Float32Array(n), low = new Float32Array(n), high = new Float32Array(n);
   const onsets = new Float32Array(n), middle = new Float32Array(n);
+  const loud=rate===44100?meter44100():null;
   let power=0,peak=0;
   for (let i = 0; i < n; i += CHUNK) {
     const size = Math.min(n - i, CHUNK);
+    loud?.add(left,right,Math.floor(i*rate/FPS),Math.min(left.length,Math.floor((i+size)*rate/FPS)));
     const rows = await process('bands', reduce(left, right, rate, i, size));
     for (let j = 0; j < size; j++) {
       peaks[i + j] = rows[5 * j];
@@ -60,7 +63,7 @@ async function scan(buffer, process) {
   }
   let { signatures, bpm, offset, key, engine } = await process('tempo', onsets.slice());
   if(!bpm&&(bpm=periodicTempo(onsets)))offset=phase(onsets,bpm);
-  return { signatures, gain:gainFor(Math.sqrt(power/(2*n)),peak), bpm, offset, key, onsets, peaks, low, middle, high, engine };
+  return { signatures, gain:gainFor(Math.sqrt(power/(2*n)),peak), ...loud?.finish(), bpm, offset, key, onsets, peaks, low, middle, high, engine };
 }
 
 export async function analyze(buffer) {

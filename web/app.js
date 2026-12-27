@@ -33,7 +33,8 @@ const demos=[
   {id:'sol',title:'Soleil Rouge',artist:'Flow · Melodic House',bpm:124,offset:0}
 ];
 const library=[...demos];
-mix.normalize=preference('normalize',false);
+mix.normalize=preference('normalize59',true);
+mix.compression=preference('compression59',.75);
 mix.curve=preference('curve','power');
 const restored=crate('getAll').then(items=>{
   for(const item of items)if(!library.some(t=>t.id===item.id))library.push(item);
@@ -190,7 +191,7 @@ async function load(d,item){
     try{
       const data=await analyze(decoded);
       if(job!==d.job)return;
-      d.wave=data;
+      d.wave=data;d.balance();
       item.detectedKey=item.tags?.key||data.key;
       const custom=preference('key:'+item.id,null);
       item.key=allKeys.find(k=>k.code===custom)||item.detectedKey;
@@ -1060,12 +1061,25 @@ function prefs(){
     '<div class="row"><button id="midi">Contrôleur MIDI</button><button id="live">Mode Live</button></div>'+
     '<small>RGB · graves en rouge, médiums en turquoise, aigus en violet. Smart Sync ajuste progressivement la platine liée avec SYNC.</small>'+
     '<div class="row"><button id="headphones">Préécoute casque</button></div>'+
-    '<div class="row"><button id="gainAuto">Gain auto</button><button id="cut">Crossfader scratch</button></div><small>Le gain auto rapproche les niveaux moyens des deux titres. La courbe scratch ouvre chaque voie dès le bord du curseur.</small>'+
-    '<p>Flow DJ Pro · 5.8.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<div class="row"><button id="cut">Crossfader scratch</button></div>'+
+    '<h3>Volume des morceaux</h3><button id="gainAuto">Normalisation · −14 LUFS</button>'+
+    '<p id="measured"></p><label class="sliderRow"><span>Compression</span><input id="levelAmount" type="range" min="0" max="100" step="5" value="'+Math.round(mix.compression*100)+'"><output></output></label>'+
+    '<small>La normalisation équilibre les titres après analyse. La compression rapproche les passages faibles et forts en préservant les silences. 0 % la désactive. Les faders restent manuels.</small>'+
+    '<p>Flow DJ Pro · 5.9.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
-  $('#gainAuto').classList.toggle('selected',mix.normalize);
+  const amount=$('#levelAmount'),auto=$('#gainAuto');
+  function levels(){
+    auto.classList.toggle('selected',mix.normalize);
+    auto.setAttribute('aria-pressed',String(mix.normalize));
+    auto.textContent='Normalisation · '+(mix.normalize?'−14 LUFS ✓':'OFF');
+    amount.nextElementSibling.textContent=amount.value+' %';
+    $('#measured').textContent=decks.map(d=>d.letter+' · '+(d.wave?.level!=null?d.wave.level.toFixed(1)+' LUFS'+(mix.normalize?' ('+(20*Math.log10(d.wave.gain)).toFixed(1)+' dB)':''):'—')).join('  /  ');
+  }
+  levels();
   $('#cut').classList.toggle('selected',mix.curve==='cut');
-  $('#gainAuto').onclick=e=>{mix.normalize=!mix.normalize;persist('normalize',mix.normalize);e.currentTarget.classList.toggle('selected',mix.normalize);decks.forEach(d=>d.update())};
+  auto.onclick=()=>{mix.normalize=!mix.normalize;persist('normalize59',mix.normalize);levels();decks.forEach(d=>d.balance())};
+  amount.oninput=levels;
+  amount.onchange=()=>{mix.compression=+amount.value/100;persist('compression59',mix.compression);levels();decks.forEach(d=>d.balance())};
   $('#cut').onclick=e=>{mix.curve=mix.curve==='cut'?'power':'cut';persist('curve',mix.curve);e.currentTarget.classList.toggle('selected',mix.curve==='cut');mix.apply()};
   $('#center').onclick=()=>{const el=$('[data-control=cross]');el.value=.5;param(el);notify('Crossfader centré')};
   $('#grid').classList.toggle('selected',grid);$('#remain').classList.toggle('selected',remaining);
