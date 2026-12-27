@@ -1,4 +1,3 @@
-import {refine} from './quality.js';
 // The npm archive stays on the device. Only read the pinned model payload.
 const url='https://registry.npmjs.org/demucs/-/demucs-1.0.0.tgz';
 const status=message=>postMessage({message});
@@ -43,7 +42,6 @@ onmessage=async({data})=>{
     if(data.init)return await init();
     const tracks=await separateTracks(model,{channelData:data.channels,sampleRate:44100},undefined,0);
     const parts=['vocals','drums','bass','other'].map(k=>tracks[k].channelData);
-    if(data.hq)refine(parts);
     postMessage({parts},[...new Set(parts.flat().map(a=>a.buffer))]);
   }catch(e){postMessage({error:e.message||'Traitement impossible'})}
 };

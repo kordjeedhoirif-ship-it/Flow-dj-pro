@@ -20,17 +20,27 @@ export function split(left,right,hz){
   return parts;
 }
 if(typeof self!=='undefined'&&typeof document==='undefined'){
+  let infer,model,initialized=false;
   self.onmessage=async({data:[left,right,hz,neural]})=>{
     try{
       let parts,engine='DSP';
       if(neural){
         const {separate}=await import('./neural.js');
-        let infer;
-        try{
-          const pkg=await import('./pkg/flow_dsp.js');
-          await pkg.default();
-          infer=pkg.infer_masks;
-        }catch{}
+        if(!initialized){
+          initialized=true;
+          try{
+            const pkg=await import('./pkg/flow_dsp.js');
+            const {memory}=await pkg.default();
+            const {weights}=await import('./masks.js');
+            model=new pkg.Separator(weights);
+            const ptr=model.input_ptr();
+            infer=features=>{
+              new Float32Array(memory.buffer,ptr,features.length).set(features);
+              const result=model.run();
+              return new Float32Array(memory.buffer,result,features.length/2);
+            };
+          }catch{}
+        }
         engine=infer?'Rust':'JS';
         parts=separate(left,right,hz,progress=>self.postMessage({progress,engine}),infer);
       }else parts=split(left,right,hz);

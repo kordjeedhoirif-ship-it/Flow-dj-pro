@@ -300,6 +300,7 @@ mod tests {
 
 // Tiny spectral mask classifier. Each neuron stores its input weights followed
 // by its bias. Batching one spectrum per call avoids a JS/Wasm call per bin.
+#[inline(always)]
 fn layer<const N: usize>(input: &[f32], weights: &[f32], relu: bool) -> [f32; N] {
     let mut result = [0.0; N];
     for (out, row) in result.iter_mut().zip(weights.chunks_exact(input.len() + 1)) {
@@ -315,6 +316,11 @@ pub fn infer_masks(features: &[f32], weights: &[f32]) -> Vec<f32> {
         return vec![];
     }
     let mut out = Vec::with_capacity(features.len() / 2);
+    fill_masks(features, weights, &mut out);
+    out
+}
+
+fn fill_masks(features: &[f32], weights: &[f32], out: &mut Vec<f32>) {
     for row in features.chunks_exact(8) {
         let h1 = layer::<16>(row, &weights[..144], true);
         let h2 = layer::<12>(&h1, &weights[144..348], true);
@@ -324,7 +330,40 @@ pub fn infer_masks(features: &[f32], weights: &[f32]) -> Vec<f32> {
         let sum: f32 = p.iter().sum();
         out.extend(p.map(|v| v / sum));
     }
-    out
+}
+
+// Keep parameters and frame buffers in WASM across audio windows.
+#[wasm_bindgen]
+pub struct Separator {
+    weights: Vec<f32>,
+    input: Vec<f32>,
+    output: Vec<f32>,
+}
+
+#[wasm_bindgen]
+impl Separator {
+    #[wasm_bindgen(constructor)]
+    pub fn new(weights: &[f32]) -> Separator {
+        Separator { weights: weights.to_vec(), input: vec![0.; 1025 * 8], output: Vec::with_capacity(1025 * 4) }
+    }
+    pub fn input_ptr(&mut self) -> *mut f32 { self.input.as_mut_ptr() }
+    pub fn run(&mut self) -> *const f32 {
+        assert_eq!(self.weights.len(), 400);
+        self.output.clear();
+        fill_masks(&self.input, &self.weights, &mut self.output);
+        self.output.as_ptr()
+    }
+}
+
+#[test]
+fn reused_buffers_match_reference() {
+    let weights = [0.02; 400];
+    let mut model = Separator::new(&weights);
+    for value in [0.0, 0.1] {
+        model.input.fill(value);
+        model.run();
+        assert_eq!(model.output, infer_masks(&model.input, &weights));
+    }
 }
 
 #[test]

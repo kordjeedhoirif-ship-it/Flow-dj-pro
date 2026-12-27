@@ -19,3 +19,23 @@ test('crossfade preserves both edges',()=>{
  const a=new Float32Array(100).fill(1);blend(a,new Float32Array(99));
  assert.equal(a[0],0);assert.equal(a[49],.5);assert.equal(a[98],1);assert.equal(a[99],1);
 });
+import {matchMix,makeup} from '../web/quality.js';
+const stereo=n=>{const x=[0,1].map(()=>new Float32Array(4000).fill(n));return {numberOfChannels:2,getChannelData:k=>x[k]}};
+test('level matching reconstructs original and respects solo, mute and bypass',()=>{
+ const parts=[.1,.1,.1,.5].map(stereo);
+ matchMix(parts,stereo(.9));
+ for(let k=0;k<2;k++)assert.ok(Math.abs(parts.reduce((v,p)=>v+p.getChannelData(k)[300],0)-.9)<1e-6);
+ const d={parts,enabled:[true,true,true,true],solo:-1,mix:{}};
+ assert.equal(makeup(d),1);
+ d.enabled[3]=false;assert.equal(makeup(d),1.41254);
+ d.solo=2;assert.equal(makeup(d),1);
+ d.solo=-1;d.mix.stemMatch=false;assert.equal(makeup(d),1);
+ d.mix.stemMatch=true;d.enabled.fill(false);assert.equal(makeup(d),1);
+});
+test('linked masking reduces weak leakage on every stem',()=>{
+ for(let weak=0;weak<4;weak++){
+   const parts=Array.from({length:4},(_,j)=>[0,1].map(()=>Float32Array.from({length:8192},(_,i)=>(j===weak?.02:.24)*Math.sin(i*.14))));
+   const power=()=>parts[weak][0].reduce((v,x)=>v+x*x,0);
+   const before=power();refine(parts);assert.ok(power()<.7*before);
+ }
+});

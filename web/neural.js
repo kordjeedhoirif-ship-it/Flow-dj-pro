@@ -74,6 +74,7 @@ export function separate(left,right,hz,progress=()=>{},infer=inferJS){
       masks[j+1]*=1+1.4*attack;
       masks[j+2]*=Math.min(1.12,245/(f+1));
       masks[j+3]+=.12*(1-center)+.001;
+      for(let i=j;i<j+4;i++)masks[i]*=.72+.28*masks[i];
       const total=masks[j]+masks[j+1]+masks[j+2]+masks[j+3];
       for(let i=0;i<4;i++)masks[j+i]/=total;
     }

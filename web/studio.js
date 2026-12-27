@@ -1,3 +1,4 @@
+import {makeup} from './quality.js';
 import {decodeStem} from './storage.js';
 export async function bank(id,op,value){
   const db=await new Promise((ok,no)=>{
@@ -66,8 +67,8 @@ export function routePart(ctx,source,input,d,i){
   return channel;
 }
 export function adjust(ch,d,i,initial=false){
-  const set=(p,v)=>{if(initial)p.value=v;else p.setTargetAtTime(v,d.now,.012)};
-  set(ch.gain.gain,d.levels[i]*Number(d.solo<0?d.enabled[i]:d.solo===i));
+  const set=(p,v)=>{if(initial)p.value=v;else p.setTargetAtTime(v,d.now,.022)};
+  set(ch.gain.gain,makeup(d)*d.levels[i]*Number(d.solo<0?d.enabled[i]:d.solo===i));
   set(ch.filter.frequency,d.mix.ctx.sampleRate/2*Math.pow(.015,d.tone[i]));
   if(ch.verb)set(ch.verb.gain,d.vocalHall?.65:0);
   set(ch.wet.gain,d.send[i]*.85);
