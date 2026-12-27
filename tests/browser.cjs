@@ -161,6 +161,7 @@ const fs = require('node:fs/promises');
     console.log('recording bytes',bytes);assert.ok(bytes>500);
     await act(page,'close');
     await act(A,'play');await act(B,'play');
+    await page.evaluate(()=>localStorage.setItem('flow4:autoHT','false'));
     await qa('.track.A input[type=file]').setInputFiles(path.resolve('web/media/sol.mp3'));
     await page.waitForFunction(()=>document.querySelector('.track.A .artist').textContent==='Fichier local');
     console.log('import BPM',await qa('.track.A .bpm strong').textContent());
@@ -240,6 +241,22 @@ const fs = require('node:fs/promises');
     await act(page,'settings');await qa('#gainAuto').click();await qa('#cut').click();await act(page,'close');
     await act(A,'play');await page.waitForSelector('.deck.A .play.on');await act(A,'play');
     console.log('Offline playback OK');
+    // Simulate an existing four-stem entry. Reopening must use it offline.
+    await page.evaluate(async()=>{
+      const {crate}=await import('./crate.js'),{bank}=await import('./studio.js');
+      const [item]=await crate('getAll');
+      const analysis=await bank('analysis510:'+item.id,'get');
+      const channel=new Blob([new Float32Array(analysis.samples)]);
+      await bank('htdemucs:'+item.id,'add',{engine:'HTDemucs',estimated:false,parts:Array.from({length:4},()=>[channel,channel])});
+      localStorage.removeItem('flow4:autoHT');
+    });
+    let requests=0;
+    page.on('request',r=>{if(r.url().includes('mobile-worker.js'))requests++});
+    await page.locator('.dock button').last().click();
+    await qa('#only').click();
+    await qa('.trackItem .B').click();
+    await page.waitForFunction(()=>document.querySelector('.deck.B').dataset.separator==='HTDemucs');
+    assert.equal(requests,0);
     assert.deepEqual(errors,[]);
   }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

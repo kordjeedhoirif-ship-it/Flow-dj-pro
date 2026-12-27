@@ -152,6 +152,54 @@ function itemFrom(file){
   }
   return it;
 }
+async function cachedAnalysis(item,buffer){
+  if(!item.file)return analyze(buffer);
+  const key='analysis510:'+item.id;
+  const previous=await bank(key,'get').catch(()=>null);
+  if(previous?.samples===buffer.length)return previous.wave;
+  const wave=await analyze(buffer);
+  if(item.kept)await bank(key,'put',{samples:buffer.length,wave}).catch(()=>{});
+  return wave;
+}
+const htKey=id=>'htdemucs:'+id;
+async function savedHT(id){
+  const cached=await bank(htKey(id),'get')||await bank(id,'get');
+  return cached?.engine==='HTDemucs'&&!cached.estimated&&cached.parts?.length===4?cached:null;
+}
+async function retain(item){
+  if(item.file&&!item.kept&&!await remember(item))throw Error('Stockage indisponible');
+}
+async function keepHT(item,parts){
+  await retain(item);
+  await bank(htKey(item.id),'add',{...pack({parts,estimated:false}),engine:'HTDemucs'});
+  item.ht=true;
+  if(item.file)await remember(item);
+}
+async function importGroup(files){
+  await restored;
+  const items=[...new Set(Array.from(files,itemFrom))];
+  if(!items.length)return;
+  navigator.storage?.persist?.().catch(()=>{});
+  for(const item of items)if(!item.kept&&!await remember(item))return;
+  const deck=decks.find(d=>d.buffer&&!d.loading);
+  if(deck&&preference('autoHT',true)&&!decks.some(d=>d.playing||d.worker)){
+    stemPanel(deck,items);
+  }else{
+    if(modal.open)showLibrary();
+    notify('Titres conservés · charge un titre en pause pour préparer ses stems.');
+  }
+}
+async function restoreHT(d,item,buf,job){
+  const data=await savedHT(item.id);
+  if(!data)return false;
+  const parts=await unpack(data,buf);
+  if(d.job!==job||d.buffer!==buf)return true;
+  d.parts=parts;d.estimated=false;d.root.dataset.separator='HTDemucs';
+  if(d.playing)d.go(d.position(),true);
+  if(!item.ht){item.ht=true;await remember(item)}
+  refresh(d);notify('HTDemucs · 4 pistes restaurées');
+  return true;
+}
 async function load(d,item){
   if(d.playing){notify('Mets la platine '+d.letter+' en pause avant de changer de titre.');return}
   const job=++d.job;
@@ -159,7 +207,7 @@ async function load(d,item){
   refresh(d);
   try{
     let bytes;
-    if(item.file){bytes=await item.file.arrayBuffer();item.tags=readTags(bytes)}
+    if(item.file){bytes=await item.file.arrayBuffer();item.tags=readTags(bytes);await restored;if(!item.kept)await remember(item)}
     else{
       const response=await fetch('./media/'+item.id+'.mp3');
       if(!response.ok)throw Error('demo');
@@ -189,7 +237,7 @@ async function load(d,item){
     d.update();refresh(d);refresh(d.partner);
     $('#note').textContent=decks.some(x=>x.item?.file)?'Glisse sur un pad FX pour doser l’effet.':'Démo · Charge tes morceaux avec le bouton +';
     try{
-      const data=await analyze(decoded);
+      const data=await cachedAnalysis(item,decoded);
       if(job!==d.job)return;
       d.wave=data;d.balance();
       item.detectedKey=item.tags?.key||data.key;
@@ -205,8 +253,14 @@ async function load(d,item){
       item.detected=d.bpm;if(item.kept)remember(item);d.update();updateDrift(d);refresh(d.partner);
       if(!d.bpm)notify('Tempo incertain sur '+d.letter+' · touche BPM pour le régler.');
     }catch{notify('Analyse indisponible. Tu peux lire le titre et saisir son tempo.')}
-    if(job===d.job&&item.file&&decoded.duration<=360&&preference('autoMobile',false)&&!modal.open&&!decks.some(x=>x.playing||x.worker)){
-      stemPanel(d);$('#mobileAI').click();
+    if(job===d.job&&item.file){
+      if(!item.kept)notify('Stockage indisponible · titre non conservé.');
+      try{if(await restoreHT(d,item,decoded,job))return}
+      catch{notify('Lecture des stems impossible · vérifie le stockage.');return}
+      if(job!==d.job||!preference('autoHT',true))return;
+      if(decoded.duration>360)return notify('HTDemucs limité à 6 min · morceau conservé si le stockage le permet.');
+      if(modal.open||decks.some(x=>x.playing||x.worker))return notify('HTDemucs en attente · ouvre Stems après la lecture.');
+      stemPanel(d,null,true);
     }
   }catch{
     if(job===d.job)notify(item.file?'Fichier illisible. Essaie un MP3 ou un WAV plus court.':'Démo indisponible. Ajoute un morceau avec +.');
@@ -290,7 +344,7 @@ function initDeck(d){
   d.samples=Array(8).fill(null);
   d.job=0;d.mode='hot';d.bank=0;
   d.file.onchange=()=>{
-    if(d.file.files[0])load(d,itemFrom(d.file.files[0]));
+    if(d.file.files[0]){navigator.storage?.persist?.().catch(()=>{});load(d,itemFrom(d.file.files[0]))}
     d.file.value='';
   };
   for(const el of [head,root,d.waveform]){
@@ -298,7 +352,7 @@ function initDeck(d){
     el.ondrop=e=>{
       e.preventDefault();
       const items=Array.from(e.dataTransfer.files).map(itemFrom);
-      if(items[0])load(d,items[0]);
+      if(items.length>1)importGroup(items.map(x=>x.file));else if(items[0])load(d,items[0]);
     };
   }
   $('.modes select',root).onchange=e=>{d.mode=e.target.value;refresh(d)};
@@ -395,7 +449,7 @@ function pressFX(d,i){
   if(i===7){d.exitEcho?.cancel();d.vocalHall=false;d.send.fill(0);d.applyParts();d.echo=d.reverb=0;setBand(d,'filter',0);return}
   setFX(d,i,on?0:[.53,.53,.53,.68,.7,.66,.71][i]);
 }
-function stemPanel(d){
+function stemPanel(d,initialQueue=null,automatic=false){
   const buf=d.buffer;
   if(!buf)return notify('Charge un morceau.');
   const ready=!!d.parts;
@@ -408,9 +462,9 @@ function stemPanel(d){
     '<h3>Demucs Mobile · bêta</h3><p>4 pistes stéréo · 6 min maximum. Usage personnel et recherche uniquement. Premier téléchargement depuis npm ≈ 110 Mo avec le moteur. Le morceau reste sur cet appareil. Garde cette page ouverte, ferme la fenêtre pour annuler.</p>'+
     '<label><input id="hq" type="checkbox"> Haute qualité · expérimental</label><p>Fondu sur 2 s et filtrage des voix, du kick et de la basse. Calcul plus long.</p>'+
     '<label><input id="saveAI" type="checkbox"> Sauvegarder automatiquement les nouvelles séparations Demucs</label>'+
-    '<button id="batchAI">Préparer plusieurs titres</button><input id="batchFiles" type="file" accept="audio/*" multiple hidden><small>La série sauvegarde chaque titre sur cet appareil sans remplacer les copies existantes. Recharge le même fichier puis touche Restaurer les stems. Prévois environ 85 Mo par minute de musique.</small>'+
+    '<button id="batchAI">Préparer plusieurs titres</button><input id="batchFiles" type="file" accept="audio/*" multiple hidden><small>La série sauvegarde chaque titre sur cet appareil sans remplacer les copies existantes. Charge ensuite le titre depuis la bibliothèque. Prévois environ 85 Mo par minute de musique.</small>'+
     '<button id="mobileAI" class="primary">Préparer avec Demucs</button><p id="mobileProgress" role="log" aria-live="polite"></p>'+
-    '<label><input id="autoMobile" type="checkbox"> Préparer à l’import si les platines sont en pause</label><br><label><input id="ecoMobile" type="checkbox"> Économie de batterie · moteur léger</label>'+
+    '<label><input id="autoMobile" type="checkbox"> HTDemucs au premier import · platines en pause</label><br><label><input id="ecoMobile" type="checkbox"> Économie de batterie · moteur léger</label>'+
     '<h3>Demucs · HTDemucs</h3><div id="demucsBox"><p>Sur ordinateur, lance la version locale pour séparer les quatre pistes avec Demucs.</p><a href="https://github.com/kordjeedhoirif-ship-it/Flow-dj-pro#demucs" target="_blank" rel="noopener">Installer sur ordinateur</a></div>'+
     '<h3>Stems IA · expérimental</h3><p>Analyse locale par blocs pour limiter la mémoire sur iPhone. Garde la page ouverte. Les voix et les instruments peuvent se mélanger. Six minutes maximum.</p>'+
     '<button id="neural" class="primary" '+(buf.duration>360?'disabled':'')+'>Séparer avec IA</button><p id="progress" aria-live="polite"></p>'+
@@ -427,17 +481,17 @@ function stemPanel(d){
     d.mode=parts?'stems':'hot';refresh(d);
     if(info.isConnected)modal.close();
   };
-  const id=d.item.id,restoreButton=$('#recover'),forget=$('#forget');
+  const track=d.item,id=track.id,restoreButton=$('#recover'),forget=$('#forget');
   function stored(on){restoreButton.hidden=forget.hidden=!on}
-  bank(id,'count').then(stored).catch(()=>{});
+  Promise.all([bank(id,'count'),bank(htKey(id),'count')]).then(a=>stored(a.some(Boolean))).catch(()=>{});
   forget.onclick=async()=>{
-    if(!confirm('Supprimer la copie locale des stems de ce titre ?'))return;
-    try{await bank(id,'delete');stored(false)}catch{notify('Suppression impossible')}
+    if(!confirm('Supprimer toutes les copies locales des stems de ce titre, y compris HTDemucs ?'))return;
+    try{await bank(htKey(id),'delete');await bank(id,'delete');track.ht=false;if(track.kept)await remember(track);stored(false)}catch{notify('Suppression impossible')}
   };
   restoreButton.onclick=async()=>{
     busy();
     try{
-      const data=await bank(id,'get'),parts=await unpack(data,buf);
+      const data=await savedHT(id)||await bank(id,'get'),parts=await unpack(data,buf);
       if(info.isConnected&&modal.open){d.root.dataset.separator=data.engine||'';install(parts,data.estimated)}
     }catch{fail('Copie indisponible sur cet appareil.')}
   };
@@ -446,7 +500,7 @@ function stemPanel(d){
       const button=e.currentTarget;
       if(!forget.hidden&&!confirm('Remplacer la copie locale des stems ?'))return;
       button.disabled=true;
-      try{await bank(id,'put',pack(d));stored(true);button.textContent='Sauvegarde terminée'}
+      try{await retain(track);if(d.root.dataset.separator==='HTDemucs'&&!d.estimated){await bank(htKey(id),'put',{...pack(d),engine:'HTDemucs'});track.ht=true;if(track.kept)await remember(track)}else await bank(id,'put',pack(d));stored(true);button.textContent='Sauvegarde terminée'}
       catch{notify('Stockage indisponible ou espace insuffisant.')}
       finally{button.disabled=false}
     };
@@ -493,14 +547,14 @@ function stemPanel(d){
   };
   const mobile=$('#mobileAI'),progress=$('#mobileProgress');
   const auto=$('#autoMobile'),eco=$('#ecoMobile');
-  auto.checked=preference('autoMobile',false);eco.checked=preference('ecoMobile',false);
-  auto.onchange=()=>persist('autoMobile',auto.checked);
+  auto.checked=preference('autoHT',true);eco.checked=preference('ecoMobile',false);
+  auto.onchange=()=>persist('autoHT',auto.checked);
   eco.onchange=()=>persist('ecoMobile',eco.checked);
   mobile.disabled=buf.duration>360;
   const hq=$('#hq'),saveAI=$('#saveAI'),batch=$('#batchAI');
   for(const field of [hq,saveAI]){
-    field.checked=preference(field.id,false);
-    field.onchange=()=>persist(field.id,field.checked);
+    field.checked=preference(field.id+'510',true);
+    field.onchange=()=>persist(field.id+'510',field.checked);
   }
   batch.onclick=()=>$('#batchFiles').click();
   $('#batchFiles').onchange=e=>{
@@ -509,9 +563,15 @@ function stemPanel(d){
     if(items.length)prepare(items);
   };
   mobile.onclick=()=>prepare(null);
+  if(automatic||initialQueue){
+    eco.checked=false;saveAI.checked=true;
+    progress.textContent='Vérification des pistes enregistrées…';
+    mobile.scrollIntoView({block:'center'});
+    prepare(initialQueue);
+  }
   async function prepare(queue){
     if(decks.some(x=>x.playing||x.worker))return notify('Mets les platines en pause et termine les analyses en cours.');
-    if(eco.checked)return queue?notify('Désactive le mode économie pour le traitement en série.') : $('#estimate').click();
+    if(eco.checked)return notify('Désactive le mode économie pour utiliser HTDemucs.');
     const high=hq.checked,save=saveAI.checked;
     busy();info.textContent='';
     const status=msg=>{progress.textContent=msg};
@@ -565,17 +625,36 @@ function stemPanel(d){
       }
     }
     async function processItem(item,label){
-      if(await bank(item.id,'count'))return 'déjà sauvegardé';
+      await retain(item);
+      if(await savedHT(item.id))return 'déjà sauvegardé';
       if(stopped)throw Error();
       const source=await new OfflineAudioContext(2,1,44100).decodeAudioData(await item.file.arrayBuffer());
       if(source.duration>360)return 'plus de 6 min';
+      const wave=await cachedAnalysis(item,source);
+      item.detected=wave.bpm;item.detectedKey=wave.key;item.key??=wave.key;
+      if(stopped)throw Error();
       const parts=await split(source,label);
       if(stopped)throw Error();
-      await bank(item.id,'add',{...pack({parts,estimated:false}),engine:'HTDemucs'});
+      await keepHT(item,parts);
       if(item.id===id)stored(true);
       return 'sauvegardé';
     }
     try{
+      if(queue){
+        const todo=[];
+        for(const item of queue){
+          if(stopped)return;
+          await retain(item);
+          if(!await savedHT(item.id))todo.push(item);
+          else if(!item.ht){item.ht=true;await remember(item)}
+        }
+        queue=todo;
+        if(!queue.length){stop();showLibrary();notify('Tous les titres sont déjà prêts.');return}
+      }else if(save&&await savedHT(id)){
+        if(stopped)return;
+        stop();restoreButton.click();return;
+      }
+      if(stopped)return;
       await ask({init:true});
       if(queue){
         const results=[];
@@ -593,14 +672,15 @@ function stemPanel(d){
           results.push(item.title+' · '+outcome);
         }
         stop();fail('Traitement terminé · '+results.length+'/'+queue.length);
-        status(results.join(' • '));return;
+        status(results.join(' • '));progress.scrollIntoView({block:'center'});
+        const back=document.createElement('button');back.textContent='Voir la bibliothèque';back.onclick=showLibrary;progress.after(back);return;
       }
       const result=await split(buf,'HTDemucs');
       let msg='HTDemucs · 4 pistes prêtes';
       if(save){
         try{
-          if(await bank(id,'count'))msg+=' · copie existante conservée';
-          else if(!stopped){await bank(id,'add',{...pack({parts:result,estimated:false}),engine:'HTDemucs'});msg+=' · sauvegardées'}
+          if(await savedHT(id))msg+=' · copie existante conservée';
+          else if(!stopped){await keepHT(track,result);msg+=' · sauvegardées'}
         }catch{msg+=' · sauvegarde impossible'}
       }
       if(stopped||d.buffer!==buf)return;
@@ -608,10 +688,9 @@ function stemPanel(d){
     }catch{
       if(stopped||d.buffer!==buf)return;
       stop();
-      if(queue)return fail('Série interrompue. Vérifie le réseau et le stockage.');
-      persist('autoMobile',false);auto.checked=false;
-      status('Demucs indisponible · passage au moteur léger.');
-      fail('Demucs indisponible · séparation rapide');$('#estimate').click();
+      if(queue){status('Aucune estimation rapide lancée. Les titres terminés restent disponibles.');return fail('Série interrompue. Vérifie le réseau et le stockage.')}
+      status('HTDemucs interrompu. Aucune estimation rapide lancée. Vérifie la connexion et la mémoire, puis réessaie.');
+      fail('Séparation HTDemucs inachevée.');
     }finally{stop()}
   }
   const box=$('#demucsBox');
@@ -731,7 +810,7 @@ function setLoop(d,n,resize=false){
   refresh(d);
 }
 function showLibrary(){
-  panel('Bibliothèque','<button id="add" class="primary">'+icon('plus')+' Importer des fichiers</button><input id="files" type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.aiff" multiple hidden><input type="search" placeholder="Rechercher un morceau" aria-label="Recherche"><div id="list"></div><p>Les fichiers restent sur cet appareil. Épingle un titre avec + pour conserver une copie dans ce navigateur. ✓ retire cette copie. Les autres fichiers restent disponibles pendant la session.</p><div id="recordings"></div>');
+  panel('Bibliothèque','<button id="add" class="primary">'+icon('plus')+' Importer des fichiers</button><input id="files" type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.aiff" multiple hidden><input type="search" placeholder="Rechercher un morceau" aria-label="Recherche"><div id="list"></div><p>Les fichiers restent sur cet appareil. Les imports sont conservés dans ce navigateur. HTDemucs se lance au premier import en pause (110 Mo au premier téléchargement, usage personnel et recherche). ✓ retire la copie du morceau.</p><div id="recordings"></div>');
   const search=$('input[type=search]',body);
   search.insertAdjacentHTML('afterend','<div class="row"><button id="scan">Analyser les titres</button><button id="matchA">Accord A</button><button id="matchB">Accord B</button></div><small id="scanState"></small>');
   search.insertAdjacentHTML('beforebegin','<div class="row"><button id="folder">Dossier</button><input id="directory" type="file" webkitdirectory multiple hidden><button id="keep">Tout garder</button><button id="only">Épinglés</button></div><div class="row"><select id="sort" aria-label="Trier"><option value="">Ajout</option><option value="title">Titre</option><option value="bpm">BPM</option><option value="key">Tonalité</option></select><button id="stars">★ Favoris</button></div>');
@@ -741,7 +820,7 @@ function showLibrary(){
   $('#folder').hidden=!('webkitdirectory' in $('#directory'));
   $('#folder').onclick=()=>$('#directory').click();
   $('#directory').onchange=e=>{
-    Array.from(e.target.files).filter(f=>f.type.startsWith('audio/')||/\.(mp3|wav|flac|m4a|aiff|ogg)$/i.test(f.name)).forEach(itemFrom);
+    importGroup(Array.from(e.target.files).filter(f=>f.type.startsWith('audio/')||/\.(mp3|wav|flac|m4a|aiff|ogg)$/i.test(f.name)));
     e.target.value='';paintList();
   };
   $('#keep').onclick=async e=>{
@@ -768,7 +847,7 @@ function showLibrary(){
       try{
         const decoder=new OfflineAudioContext(2,1,44100);
         const bytes=await t.file.arrayBuffer();t.tags=readTags(bytes);
-        const data=await analyze(await decoder.decodeAudioData(bytes));
+        const data=await cachedAnalysis(t,await decoder.decodeAudioData(bytes));
         t.detectedKey=t.tags.key||data.key;t.key=allKeys.find(k=>k.code===preference('key:'+t.id,null))||t.detectedKey;
         t.detected=restore(t)?.bpm||t.tags.bpm||+data.bpm.toFixed(2);if(t.kept)await remember(t);
       }catch{failures++}
@@ -791,7 +870,7 @@ function showLibrary(){
       const row=document.createElement('div');row.className='trackItem';
       row.innerHTML='<div><strong></strong><small></small></div>';
       $('strong',row).textContent=t.title;
-      $('small',row).textContent=t.artist+(t.detected||t.bpm?' · '+(t.detected||t.bpm)+' BPM':'')+(t.key?' · '+t.key.code+' '+t.key.name:'detectedKey' in t?' · ?':'');
+      $('small',row).textContent=(t.ht?'HTDemucs ✓ · ':'')+t.artist+(t.detected||t.bpm?' · '+(t.detected||t.bpm)+' BPM':'')+(t.key?' · '+t.key.code+' '+t.key.name:'detectedKey' in t?' · ?':'');
       if(t.file){
         const pin=document.createElement('button'),star=document.createElement('button');
         pin.textContent=t.kept?'✓':'+';pin.ariaLabel=t.kept?'Retirer la copie':'Épingler';
@@ -817,7 +896,7 @@ function showLibrary(){
     if(!list.children.length)list.textContent=target?'Aucun accord trouvé. Analyse tes titres ou désactive le filtre.':'Aucun résultat';
   }
   $('#add').onclick=()=>$('#files').click();
-  $('#files').onchange=e=>{Array.from(e.target.files).forEach(itemFrom);search.value='';e.target.value='';paintList()};
+  $('#files').onchange=e=>{importGroup(Array.from(e.target.files));search.value='';e.target.value='';paintList()};
   search.oninput=paintList;
   paintList();
   session.forEach((s,i)=>{
@@ -1065,7 +1144,7 @@ function prefs(){
     '<h3>Volume des morceaux</h3><button id="gainAuto">Normalisation · −14 LUFS</button>'+
     '<p id="measured"></p><label class="sliderRow"><span>Compression</span><input id="levelAmount" type="range" min="0" max="100" step="5" value="'+Math.round(mix.compression*100)+'"><output></output></label>'+
     '<small>La normalisation équilibre les titres après analyse. La compression rapproche les passages faibles et forts en préservant les silences. 0 % la désactive. Les faders restent manuels.</small>'+
-    '<p>Flow DJ Pro · 5.9.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 5.10.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   const amount=$('#levelAmount'),auto=$('#gainAuto');
   function levels(){
