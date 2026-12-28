@@ -510,3 +510,4 @@ dialog::backdrop{background:#030408ac;backdrop-filter:blur(5px)}
 #advanced summary{cursor:pointer;color:#c1cbdb;font-size:14px;padding:12px 0}
 #advanced label:not([hidden]){display:block;margin:12px 0;line-height:1.45}
 #safeMode [hidden],#advanced [hidden]{display:none}
+#body #packImport{display:block;width:100%;margin:12px 0;color:var(--c,#69ccff);min-height:44px}

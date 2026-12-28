@@ -23,13 +23,11 @@ def separate(payload):
     scale=mono.std().clamp(min=1e-7)
     if mono.std()<1e-6:return [torch.zeros_like(mix).numpy() for _ in range(3)]+[mix.numpy()]
     with torch.inference_mode():
-        out=apply_model(model,((mix-mean)/scale)[None],device='cpu',shifts=1,
-                        split=True,overlap=.25,progress=True)[0]
+        out=apply_model(model,((mix-mean)/scale)[None],device='cpu',shifts=0,
+                        split=True,overlap=.18,progress=True)[0]
         out.mul_(scale).add_(mean/4)
         out[model.sources.index("other")].add_(mix-out.sum(0))
     if not torch.isfinite(out).all():raise ValueError('Invalid result')
-    peak=out.abs().max().item()
-    if peak>1:out.div_(peak)
     return [out[model.sources.index(k)].contiguous().numpy() for k in ('vocals','drums','bass','other')]
 
 class Handler(SimpleHTTPRequestHandler):

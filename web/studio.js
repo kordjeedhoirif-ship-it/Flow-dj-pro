@@ -1,3 +1,4 @@
+import {readPCM} from './portable.js';
 import {makeup} from './quality.js';
 import {decodeStem} from './storage.js';
 export async function bank(id,op,value){
@@ -18,7 +19,7 @@ export function pack(d){
   return {estimated:d.estimated,parts:d.parts.slice(0,d.estimated?3:4).map(b=>
     Array.from({length:b.numberOfChannels},(_,i)=>new Blob([b.getChannelData(i)])))};
 }
-export async function unpack(data,buf){
+export async function unpack(data,buf,signal){
   const parts=[];
   for(const channels of data.parts){
     if(data.format&&data.n!==buf.length)throw Error('Durée différente');
@@ -26,9 +27,7 @@ export async function unpack(data,buf){
     const part=new AudioBuffer({length:buf.length,numberOfChannels:channels.length,sampleRate:buf.sampleRate});
     for(const [j,blob] of channels.entries()){
       if(data.format==='PCM 16'){
-        const pcm=new Int16Array(await blob.arrayBuffer()),out=part.getChannelData(j);
-        if(pcm.length!==out.length)throw Error('Durée différente');
-        for(let i=0;i<out.length;i++)out[i]=pcm[i]/(32767*data.scale);
+        await readPCM(blob,part.getChannelData(j),data.scale,signal);
         continue;
       }
       if(blob.size!==buf.length*4)throw Error('Longueur différente');

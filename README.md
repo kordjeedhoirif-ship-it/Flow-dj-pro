@@ -1,4 +1,4 @@
-# Flow DJ Pro 5.6.1
+# Flow DJ Pro 5.16.0
 
 [Ouvrir les platines](https://kordjeedhoirif-ship-it.github.io/Flow-dj-pro/)
  
@@ -89,6 +89,15 @@ Le script tools/train_masks.py permet de régénérer les poids avec Python, Num
 bash Demucs.command
 ```
 
-Le navigateur ouvre http://127.0.0.1:8765/ sur le même ordinateur. Garde le terminal ouvert. Charge ton morceau, touche Stems puis Séparer avec Demucs. Le premier traitement télécharge les poids HTDemucs. La séparation CPU peut prendre plusieurs minutes. Un gain commun évite les dépassements de niveau au format WAV. Les pistes stéréo apparaissent dans le mixeur et peuvent être sauvegardées ou exportées. Limite de 6 minutes par morceau. Ctrl+C arrête le serveur.
+Le navigateur ouvre http://127.0.0.1:8765/ sur le même ordinateur. Garde le terminal ouvert. Charge ton morceau, ouvre Musique → Analyser les stems, sélectionne ta platine puis Analyser avec HTDemucs · ordinateur. Le premier traitement télécharge les poids HTDemucs. La séparation CPU peut prendre plusieurs minutes. Un gain commun évite les dépassements de niveau au format WAV. Les pistes stéréo apparaissent dans le mixeur et peuvent être sauvegardées ou exportées. Limite de 6 minutes par morceau. Ctrl+C arrête le serveur.
 
 Pour Linux ou Windows avec Python 3.11, crée un environnement virtuel puis installe requirements-demucs.txt et lance demucs_local.py dans cet environnement. Le serveur écoute uniquement sur la boucle locale. Il traite les échantillons en mémoire. La version GitHub Pages et l’iPhone gardent les modes embarqués et l’import des quatre WAV. Le ZIP utilise le moteur JS de secours pour les fonctions Rust non compilées.
+
+
+## HTDemucs équilibré sur iPhone
+
+1. Sur la version locale de l’ordinateur décrite ci-dessus, termine l’analyse HTDemucs. Choisis « Exporter HTDemucs pour iPhone ».
+2. Transfère le fichier .flowht dans Fichiers sur l’iPhone. Il contient le mix et les pistes audio. Garde-le privé.
+3. Dans [Flow DJ Pro](https://flow-dj-pro.netlify.app/?v=5.16.0), ouvre Musique → HTDemucs équilibré · Importer .flowht, puis sélectionne le fichier. Une platine doit être en pause. Le morceau est ajouté à la bibliothèque du navigateur. Sur les chargements suivants, touche Stems pour activer les pads.
+
+Le fichier stéréo PCM 16 bits à 44,1 kHz utilise environ 42,3 Mo par minute. La piste Instru est reconstruite par soustraction. Les lectures se font par blocs, mais les pistes décodées occupent encore de la mémoire. L’import ne lance aucun modèle sur le téléphone. Si tu n’as que le MP3, le bouton « Analyser sur cet appareil » utilise l’estimation locale. L’option HTDemucs à mémoire élevée peut fermer Safari.
