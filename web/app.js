@@ -186,6 +186,7 @@ async function keepBalanced(item,parts){
 const htKey=id=>'htdemucs:'+id;
 async function savedHT(id){
   const cached=await bank(htKey(id),'get')||await bank(id,'get');
+  if(cached?.engine==='HTDemucs Rust'&&cached.estimated&&cached.parts?.length===3)return cached;
   return cached?.engine==='HTDemucs'&&!cached.estimated&&cached.parts?.length===4?cached:null;
 }
 async function retain(item){
@@ -503,12 +504,12 @@ function stemPanel(d,initialQueue=null,automatic=false){
   if(!buf)return notify('Charge un morceau.');
   const ready=!!d.parts;
   panel('Stems · '+d.letter,
-    (ready?'<p>Source · '+(d.item.portable?'HTDemucs équilibré':d.estimated?(d.root.dataset.separator==='Équilibré'?'Haute qualité équilibrée':'Estimation locale'):d.root.dataset.separator==='HTDemucs'?'HTDemucs':'Pistes séparées')+'</p>':'')+
+    (ready?'<p>Source · '+(d.item.portable?'HTDemucs équilibré':d.root.dataset.separator==='HTDemucs Rust'?'HTDemucs Rust · local':d.estimated?(d.root.dataset.separator==='Équilibré'?'Haute qualité équilibrée':'Estimation locale'):d.root.dataset.separator==='HTDemucs'?'HTDemucs':'Pistes séparées')+'</p>':'')+
     '<p>Voix, batterie, basse et autres instruments. Rangée du haut pour activer ou couper, rangée du bas pour écouter en solo.</p>'+
     '<div class="row"><button id="recover" hidden>Restaurer les stems</button><button id="forget" hidden>Oublier la copie</button></div>'+
     (ready?'<div class="row"><button id="storeParts">Sauvegarder sur cet appareil</button></div><h3>Mixage par piste</h3>'+names.map((name,i)=>'<canvas class="stemWave" data-part="'+i+'" aria-label="'+name+'"></canvas><label class="sliderRow"><span>'+name+'</span><input type="range" min="0" max="100" data-level="'+i+'" value="'+Math.round(d.levels[i]*100)+'"><output>'+Math.round(d.levels[i]*100)+'%</output></label><div class="stemKnobs">'+['tone','send'].map((k,j)=>'<label>'+(j?'Écho':'Filtre')+'<input type="range" min="0" max="100" value="'+Math.round(d[k][i]*100)+'" data-stemfx="'+k+'" data-part="'+i+'"></label>').join('')+'</div>').join('')+
     '<div class="row"><button id="resetParts">Réinitialiser</button><button id="resumeParts">Afficher les pads</button><button id="original">Mix original</button></div><h3>Exporter une piste WAV</h3><small>Gain commun aux quatre WAV pour éviter la saturation. Export avant effets.</small><div class="row">'+names.map((n,i)=>'<button data-wav="'+i+'">'+n+'</button>').join('')+'</div>':'')+
-    '<section id="safeMode"><h3>Haute qualité équilibrée</h3><button id="openHT" class="primary">Importer HTDemucs · .flowht</button><small>Fichier préparé sur ordinateur, mix inclus. Charge un nouveau titre sans lancer le modèle sur le téléphone.</small><button id="balanced">Analyser sur cet appareil</button><small>Estimation locale sans HTDemucs. 6 min maximum. Des résidus restent possibles.</small><button id="previousStems" hidden>Charger la séparation précédente</button></section>'+
+    '<section id="safeMode"><h3>Haute qualité équilibrée</h3><button id="rustHT" class="primary">HTDemucs · Sur cet iPhone</button><small id="htHint">Bêta · calcul local en 8 étapes par segment, 6 min maximum. Premier téléchargement ≈ 110 Mo. Garde cette page ouverte. Si Safari se ferme, retouche ce bouton pour reprendre. Usage personnel et recherche.</small><p id="rustStatus" role="log" aria-live="polite"></p><button id="openHT">Importer un fichier .flowht</button><small>Fichier préparé sur ordinateur, mix inclus. Charge un nouveau titre sans lancer le modèle sur le téléphone.</small><button id="balanced">Estimation équilibrée · rapide</button><small>Estimation locale sans HTDemucs. 6 min maximum. Des résidus restent possibles.</small><button id="previousStems" hidden>Charger la séparation précédente</button></section>'+
     '<details id="advanced"><summary>HTDemucs · mémoire élevée</summary>'+
     '<h3>Demucs Mobile · bêta</h3><p>4 pistes stéréo · 6 min maximum. Usage personnel et recherche uniquement. Premier téléchargement depuis npm ≈ 110 Mo avec le moteur. Le morceau reste sur cet appareil. Garde cette page ouverte, ferme la fenêtre pour annuler.</p>'+
     '<label><input id="hq" type="checkbox"> Renforcer le filtrage HTDemucs</label><p>Fondu sur 1 s et isolation stéréo des quatre pistes après la séparation.</p>'+
@@ -524,6 +525,10 @@ function stemPanel(d,initialQueue=null,automatic=false){
     names.map(n=>'<label class="stemFile">'+n+'<input type="file" accept="audio/*"></label>').join('')+
     '<button id="combine">Charger les pistes</button><p role="status"></p>',d);
   const info=$('[role=status]',body);
+  const direct=$('#rustHT');
+  direct.textContent=touchApple?'HTDemucs · Sur cet appareil':'HTDemucs · Calcul local';
+  direct.disabled=buf.duration>360;
+  direct.onclick=()=>prepare(null,true);
   const balancedButton=$('#balanced');
   balancedButton.disabled=buf.duration>360;
   $('#neural').classList.remove('primary');
@@ -533,7 +538,7 @@ function stemPanel(d,initialQueue=null,automatic=false){
   $('#mobileAI').before(document.createElement('br'));
   $('#mobileAI').classList.remove('primary');
   $('#mobileAI').textContent='HTDemucs · mémoire élevée';
-  if(preference('htRunning',false))info.textContent='HTDemucs a été interrompu. Choisis Haute qualité équilibrée pour éviter de recharger HTDemucs.';
+  if(preference('htRunning',false))info.textContent='HTDemucs a été interrompu. Reprends avec le même bouton ou choisis l’estimation rapide.';
 
   const install=(parts,estimated)=>{
     if(buf!==d.buffer)return;
@@ -545,10 +550,12 @@ function stemPanel(d,initialQueue=null,automatic=false){
   $('#openHT').onclick=()=>pickPack(d);
   const track=d.item,id=track.id,restoreButton=$('#recover'),forget=$('#forget');
   if(track.ht&&!track.balanced){
-    balancedButton.textContent='Utiliser HTDemucs déjà calculé';
+    direct.textContent='Charger HTDemucs · déjà analysé';
+    balancedButton.hidden=true;
     balancedButton.nextElementSibling.textContent='Réutilise les pistes sauvegardées sans charger le modèle.';
   }
   if(track.portable){
+    direct.hidden=true;$('#htHint').hidden=true;
     $('#advanced').hidden=true;
     for(let el=$('#advanced').nextElementSibling;el;el=el.nextElementSibling)el.hidden=true;
     for(const id of ['neural','estimate','combine','demucsBox','storeParts'])if($('#'+id))$('#'+id).hidden=true;
@@ -564,7 +571,7 @@ function stemPanel(d,initialQueue=null,automatic=false){
   }).catch(()=>{});
   forget.onclick=async()=>{
     if(!confirm('Supprimer toutes les copies locales des stems de ce titre, y compris HTDemucs ?'))return;
-    try{await bank(htKey(id),'delete');await bank(balancedKey(id),'delete');track.balanced=false;previous.hidden=true;await bank(id,'delete');track.ht=false;track.light=false;balancedButton.textContent='Analyser sur cet appareil';balancedButton.nextElementSibling.textContent='Estimation locale sans HTDemucs.';if(track.kept)await remember(track);stored(false)}catch{notify('Suppression impossible')}
+    try{await bank(htKey(id),'delete');await bank(balancedKey(id),'delete');track.balanced=false;previous.hidden=true;await bank(id,'delete');track.ht=false;track.light=false;balancedButton.hidden=false;direct.textContent='HTDemucs · Calcul local';balancedButton.textContent='Analyser sur cet appareil';balancedButton.nextElementSibling.textContent='Estimation locale sans HTDemucs.';if(track.kept)await remember(track);stored(false)}catch{notify('Suppression impossible')}
   };
   previous.onclick=()=>restoreSaved(true);
   restoreButton.onclick=()=>restoreSaved(false);
@@ -592,7 +599,7 @@ function stemPanel(d,initialQueue=null,automatic=false){
       const button=e.currentTarget;
       if(!forget.hidden&&!confirm('Remplacer la copie locale des stems ?'))return;
       button.disabled=true;
-      try{await retain(track);if(d.root.dataset.separator==='Équilibré')await keepBalanced(track,d.parts.slice(0,3));else if(d.root.dataset.separator==='HTDemucs'&&!d.estimated){await bank(htKey(id),'put',await compact(d.parts));track.ht=true;if(track.kept)await remember(track)}else await bank(id,'put',pack(d));stored(true);button.textContent='Sauvegarde terminée'}
+      try{await retain(track);if(d.root.dataset.separator==='HTDemucs Rust'){const data=packBalanced(d.parts.slice(0,3));data.engine='HTDemucs Rust';await bank(htKey(id),'put',data);track.ht=true;track.balanced=false;if(track.file)await remember(track)}else if(d.root.dataset.separator==='Équilibré')await keepBalanced(track,d.parts.slice(0,3));else if(d.root.dataset.separator==='HTDemucs'&&!d.estimated){await bank(htKey(id),'put',await compact(d.parts));track.ht=true;if(track.kept)await remember(track)}else await bank(id,'put',pack(d));stored(true);button.textContent='Sauvegarde terminée'}
       catch{notify('Stockage indisponible ou espace insuffisant.')}
       finally{button.disabled=false}
     };
@@ -633,7 +640,7 @@ function stemPanel(d,initialQueue=null,automatic=false){
   const fail=msg=>{
     if(!info.isConnected||d.buffer!==buf)return;
     info.textContent=msg;notify(msg);$$('button',body).forEach(b=>b.disabled=false);
-    mobile.disabled=buf.duration>360;
+    direct.disabled=mobile.disabled=buf.duration>360;
     balancedButton.disabled=$('#estimate').disabled=$('#neural').disabled=buf.duration>360;
     d.worker?.terminate();d.worker=null;
   };
@@ -664,18 +671,20 @@ function stemPanel(d,initialQueue=null,automatic=false){
     mobile.scrollIntoView({block:'center'});
     prepare(initialQueue);
   }
-  async function prepare(queue){
+  async function prepare(queue,compactMode=false){
     if(decks.some(x=>x.playing||x.worker))return notify('Mets les platines en pause et termine les analyses en cours.');
-    if(eco.checked)return notify('Désactive le mode économie pour utiliser HTDemucs.');
-    const high=hq.checked,save=saveAI.checked;
+    if(eco.checked){$('#advanced').open=true;return notify('Décoche Économie de batterie dans HTDemucs pour lancer le calcul.');}
+    const high=!compactMode&&hq.checked,save=compactMode||saveAI.checked;
     if(preference('htRunning',false)&&!queue){
       if(automatic)return notify('HTDemucs interrompu. Relance manuellement ou utilise le mode léger.');
       if(!confirm('Une analyse a été interrompue. OK pour reprendre HTDemucs, Annuler pour rester en mode léger.'))return;
     }
-    mobile.scrollIntoView({block:'center'});
+    const log=compactMode?$('#rustStatus'):progress;
+    (compactMode?direct:mobile).scrollIntoView({block:'center'});
     busy();info.textContent='';
-    const status=msg=>{progress.textContent=msg};
-    let worker;
+    const status=msg=>{log.textContent=msg};
+    status('Vérification des pistes…');
+    let worker,segmentLabel='';
     function replaceWorker(path){
       worker?.terminate();
       worker=d.worker=new Worker(path,{type:'module'});
@@ -693,19 +702,19 @@ function stemPanel(d,initialQueue=null,automatic=false){
       return new Promise((ok,no)=>{
         if(stopped)return no(Error('Annulé'));
         rejectPending=no;
-        timer=setTimeout(()=>no(Error('Délai dépassé')),240000);
+        const arm=()=>{clearTimeout(timer);timer=setTimeout(()=>no(Error('Délai dépassé')),240000)};arm();
         worker.onerror=()=>no(Error('Moteur indisponible'));
         worker.onmessage=({data:r})=>{
-          if(r.message)return status(r.message);
+          if(r.message){arm();return status(segmentLabel+r.message)}
           clearTimeout(timer);rejectPending=null;
           if(r.error)no(Error('Demucs indisponible'));else ok(r.parts);
         };
         worker.postMessage(data,transfer);
       });
     }
-    let initialized=false;
+    let initialized=false,processed=0;
     async function split(source,label,key){
-      const size=343980,overlap=high?44100:22050,start=performance.now();
+      const size=343980,overlap=compactMode?33075:high?44100:22050,start=performance.now();
       const prefix='partial:'+key+':'+source.length+':'+overlap+':';
       const keys=[];
       let pos=0;
@@ -723,16 +732,24 @@ function stemPanel(d,initialQueue=null,automatic=false){
           const a=new Float32Array(n);source.copyFromChannel(a,k,pos);return a;
         });
         if(!pos)status(label+' · premier segment…');
+        // Releasing the worker also releases its WebAssembly high-water allocation.
+        if(compactMode&&processed>=3){
+          replaceWorker('./mobile-worker.js');initialized=false;processed=0;
+        }
         if(!initialized){
-          await ask({init:true});initialized=true;
+          await ask({init:true,compact:compactMode});initialized=true;
           status(label+' · séparation…');
         }
+        if(compactMode)segmentLabel='Segment '+keys.length+' / '+Math.max(1,Math.ceil((source.length-overlap)/(size-overlap)))+' · ';
         const block=await ask({channels},channels.map(x=>x.buffer));
-        for(const pair of block)for(const a of pair)if(a.length!==n||!a.every(Number.isFinite))throw Error('Signal invalide');
-        await bank(checkpoint,'put',block);
+        if(compactMode){
+          if(!(block.gain>0)||block.pcm.length!==3||block.pcm.flat().some(a=>a.length!==n))throw Error('Signal invalide');
+        }else for(const pair of block)for(const a of pair)if(a.length!==n||!a.every(Number.isFinite))throw Error('Signal invalide');
+        await bank(checkpoint,'put',block);processed++;
         const done=pos+n;
         if(done===source.length)break;
         pos=done-overlap;
+        if(compactMode){status('Segment '+keys.length+' enregistré');continue}
         const eta=Math.ceil((performance.now()-start)/1000*(source.length-done)/pos);
         status(label+' · '+Math.floor(100*done/source.length)+' % · environ '+eta+' s restantes');
       }
@@ -742,10 +759,14 @@ function stemPanel(d,initialQueue=null,automatic=false){
         replaceWorker('./refine-worker.js');
       }
       if(!high)status(label+' · assemblage des pistes…');
-      const parts=Array.from({length:4},()=>new AudioBuffer({numberOfChannels:2,length:source.length,sampleRate:44100}));
+      const parts=Array.from({length:compactMode?3:4},()=>new AudioBuffer({numberOfChannels:2,length:source.length,sampleRate:44100}));
       for(const [checkpoint,offset] of keys){
         if(stopped)throw Error();
         let block=await bank(checkpoint,'get');
+        if(compactMode){
+          const {pcm,gain}=block;
+          block=pcm.map(pair=>pair.map(ch=>Float32Array.from(ch,x=>x/gain)));
+        }
         if(high)block=await ask(block,[...new Set(block.flat().map(x=>x.buffer))]);
         block.forEach((pair,i)=>pair.forEach((a,k)=>{
           if(offset){
@@ -756,7 +777,7 @@ function stemPanel(d,initialQueue=null,automatic=false){
         }));
       }
       worker.terminate();
-      matchMix(parts,source);
+      if(!compactMode)matchMix(parts,source);
       return parts;
     }
     async function processItem(item,label){
@@ -789,6 +810,16 @@ function stemPanel(d,initialQueue=null,automatic=false){
         if(!queue.length){stop();showLibrary();notify('Tous les titres sont déjà prêts.');return}
       }else if(await savedHT(id)){
         if(stopped)return;
+        if(compactMode){
+          stop();busy();
+          try{
+            const data=await savedHT(id),parts=await unpack(data,buf);
+            if(!info.isConnected||!modal.open||buf!==d.buffer)return;
+            if(!data.estimated)matchMix(parts,buf);
+            d.root.dataset.separator=data.engine;install(parts,data.estimated);
+          }catch{fail('Restauration impossible.')}
+          return;
+        }
         replace=high&&!automatic&&confirm(save?'Recalculer en haute qualité et remplacer la copie après réussite ? Annuler restaure la copie.':'Recalculer sans enregistrer ? Annuler restaure la copie.');
         if(!replace){stop();restoreButton.disabled=false;restoreButton.onclick();return}
       }
@@ -813,7 +844,24 @@ function stemPanel(d,initialQueue=null,automatic=false){
         status(results.join(' • '));progress.scrollIntoView({block:'center'});
         const back=document.createElement('button');back.textContent='Voir la bibliothèque';back.onclick=showLibrary;progress.after(back);return;
       }
+      if(compactMode&&d.parts){d.parts=null;delete d.root.dataset.separator;refresh(d)}
       const result=await split(buf,'HTDemucs',id);
+      if(compactMode){
+        if(stopped||d.buffer!==buf)return;
+        status('Sauvegarde des pistes…');
+        let message='HTDemucs · 4 pistes sauvegardées';
+        try{
+          await retain(track);
+          if(stopped)return;
+          const data=packBalanced(result);data.engine='HTDemucs Rust';
+          await bank(htKey(id),'add',data);
+          track.ht=true;track.balanced=false;
+          if(track.file)await remember(track);
+          await clearPartial(id).catch(()=>{});
+        }catch{message='HTDemucs prêt en mémoire · sauvegarde impossible'}
+        if(stopped||d.buffer!==buf)return;
+        stop();d.root.dataset.separator='HTDemucs Rust';install([...result,buf],true);notify(message);return;
+      }
       let msg='HTDemucs · 4 pistes prêtes';
       if(save){
         try{
@@ -1033,7 +1081,7 @@ function showLibrary(){
   $('#stars').onclick=e=>{stars=!stars;e.currentTarget.classList.toggle('selected',stars);paintList()};
   restored.then(()=>{if(search.isConnected)paintList()});
   $('#stemScan').onclick=()=>{
-    panel('Analyser les stems','<p>Choisis un titre. Sur iPhone, importe un fichier .flowht préparé ou choisis l’estimation locale.</p><div id="stemChoices"></div><button id="backMusic">Retour à Musique</button>');
+    panel('Analyser les stems','<p>Choisis un titre. Choisis un titre puis HTDemucs pour le séparer ici, sans ordinateur.</p><div id="stemChoices"></div><button id="backMusic">Retour à Musique</button>');
     $('#backMusic').onclick=showLibrary;
     const choices=$('#stemChoices');
     const add=(name,action)=>{
@@ -1449,7 +1497,7 @@ function prefs(){
     '<h3>Volume des morceaux</h3><button id="gainAuto">Normalisation · −14 LUFS</button>'+
     '<p id="measured"></p><label class="sliderRow"><span>Compression</span><input id="levelAmount" type="range" min="0" max="100" step="5" value="'+Math.round(mix.compression*100)+'"><output></output></label>'+
     '<small>La normalisation équilibre les titres après analyse. La compression rapproche les passages faibles et forts en préservant les silences. 0 % la désactive. Les faders restent manuels.</small>'+
-    '<p>Flow DJ Pro · 5.16.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
+    '<p>Flow DJ Pro · 5.17.0<br>'+mix.runtime+' · '+(mix.ctx?mix.ctx.sampleRate+' Hz':'Audio en attente')+'</p>'+
     '<small>Analyse A / B · '+decks.map(d=>d.wave?.engine||'—').join(' / ')+'</small>');
   $('#manageStorage').onclick=storagePanel;
   const match=$('#stemMatch');
