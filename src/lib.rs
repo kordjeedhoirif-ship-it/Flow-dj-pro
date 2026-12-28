@@ -377,3 +377,7 @@ fn masks_are_normalized_and_reject_bad_shapes() {
     assert!(infer_masks(&[1.0; 7], &weights).is_empty());
     assert!(infer_masks(&[0.0; 8], &[]).is_empty());
 }
+
+// Emit a bounded attention graph for the pinned HTDemucs ONNX model.
+// Split queries only: every row still sees all keys and all values.
+mod attention;
